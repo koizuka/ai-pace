@@ -138,6 +138,9 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 		}
 		row("Third", u.Tertiary, "")
 		for _, x := range u.ExtraRateWindows {
+			if p.Provider == "antigravity" && strings.HasPrefix(x.Title, "Claude/GPT ") && x.Window != nil && x.Window.UsedPercent == 0 {
+				continue
+			}
 			title := strings.NewReplacer("5-hour", "5h", "weekly", "7d", " only", "").Replace(x.Title)
 			row(title, x.Window, "")
 		}
