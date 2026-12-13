@@ -23,23 +23,48 @@ Copilot     Monthly        █████████┃███████�
 
 Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 
-## Build and run
+## Installation
 
-Install Go (see [go.mod](go.mod) for the version) and make sure `codexbar` is on your PATH. Enable the providers you want in CodexBar, then run these commands from the repository root.
+Install Go (see [go.mod](go.mod) for the required version), make sure `codexbar` is on your `PATH`, and enable your providers in CodexBar.
+
+### Install or update
+
+Run these commands from the repository root to install a standalone executable for your user account.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+GOBIN="$HOME/.local/bin" go install .
+```
+
+If `~/.local/bin` is missing from your `PATH`, add the following line to your shell configuration (`~/.zshrc` for zsh) and open a new terminal.
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Run `command -v ai-pace` to check which executable your shell will use. You can now run `ai-pace` from any directory. After pulling changes, repeat the `GOBIN="$HOME/.local/bin" go install .` command to update the installed copy.
+
+### Build locally for development
+
+Build and run from the repository root to try changes without updating the installed copy.
 
 ```sh
 go build -o ai-pace .
 ./ai-pace
 ```
 
+## Usage
+
+The examples below use the installed command. For a local build, use `./ai-pace` instead.
+
 Each run requests fresh data. If a previous result is available, ai-pace waits up to three seconds before showing it and continuing the refresh in the background. Run again to see the updated values. The first run waits for the fetch to finish.
 
 | Command | Behavior |
 | --- | --- |
-| `./ai-pace -cached` | Read the last saved result immediately without network access. |
-| `./ai-pace -refresh` | Wait for a fresh result. |
-| `./ai-pace -width 16 -plain` | Use a narrower bar and disable color for this run. |
-| `./ai-pace -input FILE` | Read a saved `codexbar usage --json` file. Keep raw exports private because they may contain personal data. |
+| `ai-pace -cached` | Read the last saved result immediately without network access. |
+| `ai-pace -refresh` | Wait for a fresh result. |
+| `ai-pace -width 16 -plain` | Use a narrower bar and disable color for this run. |
+| `ai-pace -input FILE` | Read a saved `codexbar usage --json` file. Keep raw exports private because they may contain personal data. |
 
 The header shows `fresh` for a new result, `cache` for saved data, or `file` for an imported snapshot. `updating` means a refresh is running. `refresh failed` means the last attempt failed. `oldest` is the age of the oldest displayed sample. Pace markers are recalculated at display time, even for cached data.
 
@@ -48,7 +73,7 @@ The header shows `fresh` for a new result, `cache` for saved data, or `file` for
 For legacy premium request billing, sign in to the same GitHub account in CodexBar and the GitHub CLI (`gh`). Reading personal billing history requires the `user` scope. Set your monthly budget in USD once, then update it whenever you change the budget on GitHub.
 
 ```sh
-./ai-pace -budget 12
+ai-pace -budget 12
 ```
 
 This setting only affects the local display. It carries over each month. Changing it rescales the usage bar while keeping the pace marker in place. A zero budget hides the percentage.
@@ -58,7 +83,7 @@ ai-pace calculates spending from the overage count reported by the undocumented 
 If the endpoint is unavailable, the usage counts disagree, or your plan uses token billing, you can enter the current month's cumulative spend manually.
 
 ```sh
-./ai-pace -spent 4.80
+ai-pace -spent 4.80
 ```
 
 Automatic spending data takes precedence. Manual spending expires at the start of the next UTC month.
