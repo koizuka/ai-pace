@@ -1,16 +1,16 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -189,6 +189,16 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 	}
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--update-cache-only" {
+		home, err := os.UserHomeDir()
+		check(err)
+		err = update(filepath.Join(home, ".config", "ai-pace", "usage.json"), false)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			os.Exit(3)
+		}
+		check(err)
+		return
+	}
 	cached := flag.Bool("cached", false, "use saved data without network access")
 	refresh := flag.Bool("refresh", false, "fetch CodexBar data now")
 	input := flag.String("input", "", "read CodexBar JSON file instead of cache")
@@ -224,44 +234,7 @@ func main() {
 			selected = *width
 		}
 	})
-	var raw []byte
-	cache := filepath.Join(dir, "usage.json")
-	var entries []Entry
-	if *input != "" {
-		raw, e = os.ReadFile(*input)
-		check(e)
-		check(json.Unmarshal(raw, &entries))
-	} else {
-		info, err := os.Stat(cache)
-		if !*cached && (err != nil || *refresh || time.Since(info.ModTime()) > 5*time.Minute) {
-			fmt.Fprintln(os.Stderr, "Fetching CodexBar usage…")
-			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
-			defer cancel()
-			raw, e = exec.CommandContext(ctx, "codexbar", "usage", "--json").Output()
-			if json.Unmarshal(raw, &entries) == nil && len(entries) > 0 {
-				if e != nil {
-					fmt.Fprintln(os.Stderr, "Partial CodexBar result")
-				}
-				for _, p := range entries {
-					if p.Usage == nil {
-						continue
-					}
-					if p.Provider == "copilot" {
-						fetchExtra(p.Usage)
-					}
-					p.Usage.Details = nil
-				}
-				save(cache, entries)
-			} else if err == nil {
-				fmt.Fprintln(os.Stderr, "Refresh failed; using stale cache")
-			} else {
-				check(fmt.Errorf("no CodexBar data (%v)", e))
-			}
-		}
-		raw, e = os.ReadFile(cache)
-		check(e)
-		check(json.Unmarshal(raw, &entries))
-	}
+	entries, status := loadUsage(dir, *input, *cached, *refresh)
 	if ids := cfg.Display.Providers; len(ids) > 0 {
 		entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
 	}
@@ -275,9 +248,11 @@ func main() {
 			oldest = p.Usage.UpdatedAt
 		}
 	}
+	age := ""
 	if !oldest.IsZero() {
-		fmt.Printf("AI usage   oldest sample %s   ┃ elapsed   %% used\n", oldest.Local().Format("01/02 15:04"))
+		age = fmt.Sprintf(" · oldest %s ago", max(time.Duration(0), now.Sub(oldest)).Truncate(time.Second))
 	}
+	fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
 	st, _ := os.Stdout.Stat()
 	render(entries, b, now, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0)
 }
