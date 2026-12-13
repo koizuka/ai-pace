@@ -62,9 +62,7 @@ func update(file string, wait bool) error {
 	if !valid {
 		return fmt.Errorf("no CodexBar usage (%v)", err)
 	}
-	if previous, err := readUsage(file); err == nil {
-		restoreClaudeResets(entries, previous, time.Now())
-	}
+	updateClaudePeriods(file, entries, data, time.Now())
 	save(file, entries)
 	return nil
 }
@@ -144,33 +142,4 @@ func singleClaude(entries []Entry) *Usage {
 		match = e.Usage
 	}
 	return match
-}
-
-func restoreClaudeResets(current, previous []Entry, now time.Time) {
-	cur, old := singleClaude(current), singleClaude(previous)
-	if cur == nil || old == nil {
-		return
-	}
-	restore := func(dst, src *Window) {
-		if dst == nil || src == nil || !dst.ResetsAt.IsZero() || dst.WindowMinutes <= 0 || dst.WindowMinutes != src.WindowMinutes {
-			return
-		}
-		if remaining := src.ResetsAt.Sub(now); remaining > 0 && remaining.Minutes() <= float64(dst.WindowMinutes) {
-			dst.ResetsAt = src.ResetsAt
-		}
-	}
-	restore(cur.Primary, old.Primary)
-	restore(cur.Secondary, old.Secondary)
-	restore(cur.Tertiary, old.Tertiary)
-	for _, x := range cur.ExtraRateWindows {
-		if x.Title == "" {
-			continue
-		}
-		for _, prev := range old.ExtraRateWindows {
-			if x.Title == prev.Title {
-				restore(x.Window, prev.Window)
-				break
-			}
-		}
-	}
 }

@@ -23,7 +23,7 @@ Copilot     Monthly        █████████┃███████�
 
 A trailing `wait` estimate appears only when usage is ahead of pace. It rounds up to the next minute and assumes usage stays constant. At 100% or more, `wait reset` means the next reset is the earliest time to get back on pace.
 
-If Claude omits a reset time, ai-pace reuses the previous reset for the same window until it expires. Usage percentages always come from the latest sample. Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
+Claude reset times persist separately in `claude-periods.json` so they survive partial refreshes. A reported reset time takes priority. If the time is missing, ai-pace drops the saved estimate when the window expires, its duration changes, or usage falls by more than one percentage point. This last rule is a heuristic for early resets. A change in reported account email or login method also clears stored windows. CodexBar may omit these fields, so some plan changes can go undetected. Usage percentages always come from the latest sample. Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 
 ## Installation
 
