@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,8 +20,9 @@ type Window struct {
 	ResetsAt      time.Time
 }
 type Usage struct {
-	ExtraUSD *float64
-	Details  []struct {
+	ExtraStart time.Time
+	ExtraUSD   *float64
+	Details    []struct {
 		Rows []struct {
 			ID         string
 			UsageValue *float64
@@ -57,6 +59,9 @@ func check(err error) {
 func save(path string, v any) {
 	b, e := json.Marshal(v)
 	check(e)
+	writeFile(path, b)
+}
+func writeFile(path string, b []byte) {
 	f, e := os.CreateTemp(filepath.Dir(path), "tmp")
 	check(e)
 	_, e = f.Write(b)
@@ -153,13 +158,22 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 			row(title, x.Window, "")
 		}
 		if p.Provider == "copilot" {
+			b := b
 			label := "Extra (manual)"
+			duration := 0
 			if u.ExtraUSD != nil && u.Primary != nil && u.Primary.ResetsAt.Equal(end) {
 				b.Spent = u.ExtraUSD
 				label = "Extra"
+				if !u.ExtraStart.Before(end.AddDate(0, -1, 0)) && !u.ExtraStart.After(now) {
+					duration = int(math.Ceil(end.Sub(u.ExtraStart).Minutes()))
+				}
+
+			}
+			if b.Spent != nil && *b.Spent == 0 {
+				continue
 			}
 			if b.Spent != nil && b.Limit != nil && *b.Limit > 0 {
-				row(label, &Window{100 * *b.Spent / *b.Limit, mins, end}, fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit))
+				row(label, &Window{100 * *b.Spent / *b.Limit, duration, end}, fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit))
 			} else {
 				money := func(v *float64) string {
 					if v == nil {
@@ -202,29 +216,15 @@ func main() {
 	check(e)
 	dir := filepath.Join(home, ".config", "ai-pace")
 	check(os.MkdirAll(dir, 0700))
-	path := filepath.Join(dir, "copilot.json")
-	var b Budget
-	raw, e := os.ReadFile(path)
-	if e == nil {
-		check(json.Unmarshal(raw, &b))
-	} else if !os.IsNotExist(e) {
-		check(e)
-	}
 	now := time.Now()
-	key := now.UTC().Format("2006-01")
-	if b.Month != key {
-		b.Spent = nil
-		b.Month = key
-	}
-	if *spent >= 0 {
-		b.Spent = spent
-	}
-	if *limit >= 0 {
-		b.Limit = limit
-	}
-	if *spent >= 0 || *limit >= 0 {
-		save(path, b)
-	}
+	cfg, b := settings(dir, now, *limit, *spent)
+	selected := cfg.Display.Width
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "width" {
+			selected = *width
+		}
+	})
+	var raw []byte
 	cache := filepath.Join(dir, "usage.json")
 	var entries []Entry
 	if *input != "" {
@@ -262,6 +262,9 @@ func main() {
 		check(e)
 		check(json.Unmarshal(raw, &entries))
 	}
+	if ids := cfg.Display.Providers; len(ids) > 0 {
+		entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
+	}
 	if len(entries) == 0 {
 		check(fmt.Errorf("no enabled providers"))
 	}
@@ -276,5 +279,5 @@ func main() {
 		fmt.Printf("AI usage   oldest sample %s   ┃ elapsed   %% used\n", oldest.Local().Format("01/02 15:04"))
 	}
 	st, _ := os.Stdout.Stat()
-	render(entries, b, now, *width, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0)
+	render(entries, b, now, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0)
 }

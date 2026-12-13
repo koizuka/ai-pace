@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -31,12 +33,54 @@ func fetchExtra(u *Usage) {
 			if r.ID != "copilot-seat-credits" || r.UsageValue == nil {
 				continue
 			}
-			raw, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", "/copilot_internal/user", "--jq", ".quota_snapshots.premium_interactions").Output()
-			var q quota
-			if err == nil && json.Unmarshal(raw, &q) == nil {
-				u.ExtraUSD = q.dollars(*r.UsageValue)
+			raw, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", "/copilot_internal/user").Output()
+			var account struct {
+				Login  string
+				Quotas struct {
+					Premium quota `json:"premium_interactions"`
+				} `json:"quota_snapshots"`
+			}
+			if err == nil && json.Unmarshal(raw, &account) == nil {
+				u.ExtraUSD = account.Quotas.Premium.dollars(*r.UsageValue)
+				if u.ExtraUSD != nil && *u.ExtraUSD > 0 {
+					u.ExtraStart = billingStart(ctx, account.Login, time.Now())
+				}
 			}
 			return
 		}
 	}
+}
+
+// Billing records are aggregated. The first positive record approximates the start.
+func firstCharge(raw []byte, now time.Time) time.Time {
+	var report struct {
+		Items []struct {
+			SKU       string
+			Date      time.Time
+			NetAmount float64
+		} `json:"usageItems"`
+	}
+	if json.Unmarshal(raw, &report) != nil {
+		return time.Time{}
+	}
+	end, _ := month(now)
+	start := end.AddDate(0, -1, 0)
+	var first time.Time
+	for _, r := range report.Items {
+		if r.SKU == "Copilot Premium Request" && r.NetAmount > 0 && !r.Date.Before(start) && !r.Date.After(now) && (first.IsZero() || r.Date.Before(first)) {
+			first = r.Date
+		}
+	}
+	return first
+}
+func billingStart(ctx context.Context, login string, now time.Time) time.Time {
+	if login == "" || strings.ContainsAny(login, "/?#") {
+		return time.Time{}
+	}
+	endpoint := fmt.Sprintf("users/%s/settings/billing/usage?year=%d&month=%d", login, now.UTC().Year(), now.UTC().Month())
+	data, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", endpoint).Output()
+	if err != nil {
+		return time.Time{}
+	}
+	return firstCharge(data, now)
 }
