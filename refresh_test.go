@@ -73,7 +73,7 @@ func TestRestoreClaudeResets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dst := &Window{27, 300, tc.live}
 			prev := snapshot(&Window{12, tc.minutes, tc.old})
-			restoreClaudeResets(snapshot(dst), prev, now)
+			testRestore(snapshot(dst), prev, now)
 			if !dst.ResetsAt.Equal(tc.want) || dst.UsedPercent != 27 {
 				t.Fatal(dst)
 			}
@@ -81,11 +81,47 @@ func TestRestoreClaudeResets(t *testing.T) {
 	}
 	dst := &Window{WindowMinutes: 300}
 	prev := snapshot(&Window{12, 300, future})
-	restoreClaudeResets(snapshot(dst), append(prev, prev...), now)
+	testRestore(snapshot(dst), append(prev, prev...), now)
 	other := snapshot(dst)
 	other[0].Provider = "codex"
-	restoreClaudeResets(other, prev, now)
+	testRestore(other, prev, now)
 	if !dst.ResetsAt.IsZero() {
 		t.Fatal("cross-account or cross-provider reset")
+	}
+}
+
+func testRestore(current, previous []Entry, now time.Time) {
+	var p periods
+	p.observe(previous, now)
+	p.observe(current, now)
+}
+func TestPersistentPeriods(t *testing.T) {
+	now := time.Now()
+	file := filepath.Join(t.TempDir(), "usage.json")
+	sample := func(percent float64, reset time.Time) *Window {
+		w := &Window{percent, 300, reset}
+		updateClaudePeriods(file, []Entry{{Provider: "claude", Usage: &Usage{Primary: w}}}, nil, now)
+		return w
+	}
+	end := now.Add(time.Hour)
+	sample(13, end)
+	updateClaudePeriods(file, []Entry{{Provider: "claude", Usage: &Usage{}}}, nil, now)
+	if !sample(12, time.Time{}).ResetsAt.Equal(end) {
+		t.Fatal("lost deadline after partial refresh")
+	}
+	if !sample(0, time.Time{}).ResetsAt.IsZero() || !sample(1, time.Time{}).ResetsAt.IsZero() {
+		t.Fatal("reused reset after drop")
+	}
+	if !sample(2, now.Add(2*time.Hour)).ResetsAt.Equal(now.Add(2 * time.Hour)) {
+		t.Fatal("ignored new reset")
+	}
+}
+func TestPlanChange(t *testing.T) {
+	var p periods
+	p.identify([]byte(`[{"provider":"claude","usage":{"loginMethod":"pro"}}]`))
+	p.Windows = map[string]Window{"primary": {}}
+	p.identify([]byte(`[{"provider":"claude","usage":{"loginMethod":"max"}}]`))
+	if len(p.Windows) != 0 {
+		t.Fatal("kept previous plan")
 	}
 }
