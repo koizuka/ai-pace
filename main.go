@@ -97,6 +97,27 @@ func elapsed(now, end time.Time, minutes int) float64 {
 	}
 	return 1 - end.Sub(now).Minutes()/float64(minutes)
 }
+func pauseHint(w *Window, now time.Time, pace float64) string {
+	if pace < 0 || pace > 1 || w.UsedPercent <= pace*100 {
+		return ""
+	}
+	if w.UsedPercent >= 100 {
+		return "  wait reset"
+	}
+	// Work backwards from reset to avoid rounding the elapsed fraction twice.
+	duration := time.Duration(w.WindowMinutes) * time.Minute
+	unused := time.Duration(math.Round(float64(duration) * (100 - w.UsedPercent) / 100))
+	delay := w.ResetsAt.Sub(now) - unused
+	if delay <= 0 {
+		return ""
+	}
+	minutes := int(math.Ceil(delay.Minutes()))
+	if minutes < 120 {
+		return fmt.Sprintf("  wait %dm", minutes)
+	}
+	return fmt.Sprintf("  wait %dh%02dm", minutes/60, minutes%60)
+}
+
 func remaining(d time.Duration) string {
 	if d <= 0 {
 		return "expired"
@@ -134,7 +155,7 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 				note = remaining(w.ResetsAt.Sub(now))
 			}
 			pace := elapsed(now, w.ResetsAt, w.WindowMinutes)
-			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, title, bar(w.UsedPercent, pace, width, color), w.UsedPercent, note)
+			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, title, bar(w.UsedPercent, pace, width, color), w.UsedPercent, note+pauseHint(w, now, pace))
 			name = ""
 		}
 		u := p.Usage
@@ -173,7 +194,7 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 				continue
 			}
 			if b.Spent != nil && b.Limit != nil && *b.Limit > 0 {
-				row(label, &Window{100 * *b.Spent / *b.Limit, duration, end}, fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit))
+				row(label, &Window{100 * *b.Spent / *b.Limit, duration, end}, strings.TrimSuffix(fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit), ".00"))
 			} else {
 				money := func(v *float64) string {
 					if v == nil {
