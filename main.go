@@ -57,9 +57,13 @@ func save(path string, v any) {
 	check(os.Rename(f.Name(), path))
 }
 func bar(percent, pace float64, width int, color bool) string {
+	hasPace := pace >= 0 && pace <= 1
+	if !hasPace {
+		width++ // Use the marker column for the bar itself.
+	}
 	n := int(math.Round(min(100, max(0, percent)) * float64(width) / 100))
 	s := strings.Repeat("█", n) + strings.Repeat("░", width-n)
-	if pace >= 0 && pace <= 1 {
+	if hasPace {
 		i := int(math.Round(pace * float64(width)))
 		r := []rune(s)
 		left, right := string(r[:i]), string(r[i:])
@@ -72,7 +76,7 @@ func bar(percent, pace float64, width int, color bool) string {
 		}
 		return left + "┃" + right
 	}
-	return s + " "
+	return s
 }
 func elapsed(now, end time.Time, minutes int) float64 {
 	if minutes <= 0 || end.IsZero() {

@@ -25,3 +25,13 @@ func TestEdges(t *testing.T) {
 		t.Fatal("edge")
 	}
 }
+
+func TestBarWithoutPace(t *testing.T) {
+	for _, color := range []bool{false, true} {
+		for percent, want := range map[float64]string{0: "░░░░░░", 50: "███░░░", 100: "██████"} {
+			if got := bar(percent, -1, 5, color); got != want {
+				t.Errorf("%v%%: got %q, want %q", percent, got, want)
+			}
+		}
+	}
+}
