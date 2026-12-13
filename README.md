@@ -8,18 +8,20 @@ Sample output with fictional usage data, shown without color.
 
 ```text
 Codex       5h             ███████░░░░░░┃░░░░░░░░░   32% 2h00m
-            7d             █████████████┃███░░░░░░   73% 3d00h
-Claude      5h             █████████┃█████░░░░░░░░   65% 3h00m
+            7d             █████████████┃███░░░░░░   73% 3d00h  wait 26h39m
+Claude      5h             █████████┃█████░░░░░░░░   65% 3h00m  wait 75m
             7d             █████░░░░░┃░░░░░░░░░░░░   23% 3d16h
 Antigravity Gemini 5h      ██░░░░░░░┃░░░░░░░░░░░░░   10% 2h57m
-Copilot     Monthly        █████████┃█████████████  100% 18d09h
-            Extra          ████┃█████░░░░░░░░░░░░░   40% $4.80/$12.00
+Copilot     Monthly        █████████┃█████████████  100% 18d09h  wait reset
+            Extra          ████┃█████░░░░░░░░░░░░░   40% $4.80/$12  wait 109h48m
 ```
 
-`█` shows usage, `░` shows the remaining allowance, and `┃` marks the fraction of the current period that has elapsed. The percentage is the share used. The last column shows time until reset.
+`█` shows usage, `░` shows the remaining allowance, and `┃` marks the fraction of the current period that has elapsed. The percentage is the share used. The countdown shows time until reset.
 
 - **Codex 5h** has used 32% of its allowance with 60% of the period elapsed. The green bar ends before the marker, so there's room to spare.
-- **Claude 5h** has used 65% in the first two hours (40%). The red bar crosses the marker. At this rate, the allowance will run out before reset.
+- **Claude 5h** has used 65% in the first two hours (40%). The red bar crosses the marker. With no further use, the marker will catch up in 75 minutes (25% of five hours).
+
+A trailing `wait` estimate appears only when usage is ahead of pace. It rounds up to the next minute and assumes usage stays constant. At 100% or more, `wait reset` means the next reset is the earliest time to get back on pace.
 
 If Claude omits a reset time, ai-pace reuses the previous reset for the same window until it expires. Usage percentages always come from the latest sample. Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 

@@ -54,3 +54,28 @@ func TestCopilotLegacy(t *testing.T) {
 		t.Fatal("unknown billing")
 	}
 }
+
+func TestPauseHint(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		used float64
+		left time.Duration
+		want string
+	}{
+		{65, 3 * time.Hour, "  wait 75m"},
+		{65, 3*time.Hour + time.Second, "  wait 76m"},
+		{40, 3 * time.Hour, ""},
+		{39, 3 * time.Hour, ""},
+		{40.1, 3 * time.Hour, "  wait 1m"},
+		{90, 3 * time.Hour, "  wait 2h30m"},
+		{100, 3 * time.Hour, "  wait reset"},
+		{110, 3 * time.Hour, "  wait reset"},
+		{70, 6 * time.Hour, ""},
+		{85, -time.Hour, ""},
+	} {
+		w := Window{tc.used, 300, now.Add(tc.left)}
+		if got := pauseHint(&w, now, elapsed(now, w.ResetsAt, w.WindowMinutes)); got != tc.want {
+			t.Errorf("%+v got %q", tc, got)
+		}
+	}
+}
