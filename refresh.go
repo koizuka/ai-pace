@@ -100,11 +100,11 @@ func loadUsage(dir, input string, cached, refresh bool) ([]Entry, string) {
 	}
 	file := filepath.Join(dir, "usage.json")
 	old, err := readUsage(file)
-	info, statErr := os.Stat(file)
+
 	status := "cache"
 	if cached {
 		check(err)
-	} else if refresh || err != nil || statErr != nil {
+	} else if refresh || err != nil {
 		fmt.Fprintln(os.Stderr, "Fetching CodexBar usage…")
 		if e := update(file, true); e != nil {
 			if err != nil {
@@ -115,7 +115,7 @@ func loadUsage(dir, input string, cached, refresh bool) ([]Entry, string) {
 		} else {
 			status = "fresh"
 		}
-	} else if time.Since(info.ModTime()) > 5*time.Minute {
+	} else {
 		status = background(3 * time.Second)
 		if status != "fresh" {
 			status = "cache, " + status
