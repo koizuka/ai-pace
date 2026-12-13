@@ -1,27 +1,71 @@
 # ai-pace
 
-CodexBar CLI の有効なサービスを1枠1行で表示します。Go と codexbar が必要です。
+See your AI subscription usage in one terminal view. Each row shows a quota from [CodexBar](https://github.com/steipete/CodexBar) and a pace marker that helps you spot which limits you might hit before the next reset.
 
-    go build -o ai-pace .
-    ./ai-pace
-    ./ai-pace -cached
-    ./ai-pace -refresh
-    ./ai-pace -width 16 -plain
+## Example
 
-█ が消費量、┃ が期間の経過率です。赤は経過率を超過、緑はその範囲内。右端はリセットまでの時間です。期間やリセット時刻が不明な枠では線を省略します。
+Sample output with fictional usage data, shown without color.
 
-Copilot の旧リクエスト課金は gh api で取得した超過件数 × $0.04 で計算します。gh と CodexBar は同じ GitHub アカウントで使用してください。非公開仕様の copilot_internal/user が使えない場合、使用件数が一致しない場合、トークン課金の場合は手入力に戻ります。予算は -budget で設定します。自動取得値が手入力の消費額より優先されます。例えば当月の累計が40ドルで月予算が80ドルの場合、次のように設定し、後から予算だけ変更できます。
+```text
+Codex       5h             ███████░░░░░░┃░░░░░░░░░   32% 2h00m
+            7d             █████████████┃███░░░░░░   73% 3d00h
+Claude      5h             █████████┃█████░░░░░░░░   65% 3h00m
+            7d             █████░░░░░┃░░░░░░░░░░░░   23% 3d16h
+Antigravity Gemini 5h      ██░░░░░░░┃░░░░░░░░░░░░░   10% 2h57m
+Copilot     Monthly        █████████┃█████████████  100% 18d09h
+            Extra          ████┃█████░░░░░░░░░░░░░   40% $4.80/$12.00
+```
 
-    ai-pace -spent 40 -budget 80
-    ai-pace -budget 100
+`█` shows usage, `░` shows the remaining allowance, and `┃` marks the fraction of the current period that has elapsed. The percentage is the share used. The last column shows time until reset.
 
-GitHub 上の設定は変更しません。月初の UTC 0時に消費額を未入力に戻し、予算を引き継ぎます。予算ゼロでは割合を表示しません。Extra の線は当月最初の有料明細の記録日時から翌月初までを示します。集計明細のため起点は概算です。明細を取得できない場合は線を省略し、消費額がゼロなら行を省略します。
+- **Codex 5h** has used 32% of its allowance with 60% of the period elapsed. The green bar ends before the marker, so there's room to spare.
+- **Claude 5h** has used 65% in the first two hours (40%). The red bar crosses the marker. At this rate, the allowance will run out before reset.
 
-~/.config/ai-pace/ に手入力値と表示用データを保存します。-cached は前回値を即時表示し、線は実行時刻で再計算します。-refresh は強制更新、-input FILE は codexbar usage --json のファイルを読みます。生のJSONには個人情報が含まれるため共有しないでください。
+Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 
-## 設定
+## Build and run
 
-初回に ~/.config/ai-pace/config.toml を作成します。旧 copilot.json は初回だけ読み込み、元のファイルを残します。次は設定例です。
+Install Go (see [go.mod](go.mod) for the version) and make sure `codexbar` is on your PATH. Enable the providers you want in CodexBar, then run these commands from the repository root.
+
+```sh
+go build -o ai-pace .
+./ai-pace
+```
+
+Each run requests fresh data. If a previous result is available, ai-pace waits up to three seconds before showing it and continuing the refresh in the background. Run again to see the updated values. The first run waits for the fetch to finish.
+
+| Command | Behavior |
+| --- | --- |
+| `./ai-pace -cached` | Read the last saved result immediately without network access. |
+| `./ai-pace -refresh` | Wait for a fresh result. |
+| `./ai-pace -width 16 -plain` | Use a narrower bar and disable color for this run. |
+| `./ai-pace -input FILE` | Read a saved `codexbar usage --json` file. Keep raw exports private because they may contain personal data. |
+
+The header shows `fresh` for a new result, `cache` for saved data, or `file` for an imported snapshot. `updating` means a refresh is running. `refresh failed` means the last attempt failed. `oldest` is the age of the oldest displayed sample. Pace markers are recalculated at display time, even for cached data.
+
+## Copilot overage
+
+For legacy premium request billing, sign in to the same GitHub account in CodexBar and the GitHub CLI (`gh`). Reading personal billing history requires the `user` scope. Set your monthly budget in USD once, then update it whenever you change the budget on GitHub.
+
+```sh
+./ai-pace -budget 12
+```
+
+This setting only affects the local display. It carries over each month. Changing it rescales the usage bar while keeping the pace marker in place. A zero budget hides the percentage.
+
+ai-pace calculates spending from the overage count reported by the undocumented `copilot_internal/user` endpoint at $0.04 per additional request. The first paid entry in the current UTC month’s billing report approximates when overage began. The period ends at the start of the next UTC month. If the start is unknown, the marker is omitted. Zero spending hides the row.
+
+If the endpoint is unavailable, the usage counts disagree, or your plan uses token billing, you can enter the current month's cumulative spend manually.
+
+```sh
+./ai-pace -spent 4.80
+```
+
+Automatic spending data takes precedence. Manual spending expires at the start of the next UTC month.
+
+## Configuration
+
+On first run, ai-pace creates `~/.config/ai-pace/config.toml`. You can edit it directly using the following example as a starting point.
 
 ```toml
 [display]
@@ -29,11 +73,11 @@ width = 22
 providers = []
 
 [copilot]
-monthly_budget_usd = 10
+monthly_budget_usd = 12
 ```
 
-providers は空なら全件、例えば ["codex", "copilot"] なら指定したサービスだけ表示します。width は5〜80で、-width がその回だけ優先されます。-budget は設定ファイルを書き直すためコメントは残りません。manual.json は手入力した月別消費額、usage.json は自動取得した使用量と起点のキャッシュです。課金履歴の取得には gh の user スコープが必要です。
+- `width` accepts 5–80. The `-width` flag overrides it for one run.
+- An empty `providers` list shows all enabled providers. Use `["codex", "copilot"]` to show just those two.
+- `-budget` rewrites the TOML file and removes comments.
 
-通常は毎回取得を試みます。前回値があれば更新を最大3秒待ち、間に合わない場合は前回値を表示して更新を裏で続けます。更新中の再実行は前回値を即座に返します。初回と -refresh は取得完了まで待ちます。-cached は通信しません。
-
-見出しの fresh は今回取得、cache は保存値、updating は裏で更新中、refresh failed は更新失敗です。oldest は表示対象で最も古い取得日時からの経過時間です。
+The same directory holds manual spending in `manual.json` and cached usage and billing start times in `usage.json`. On migration, ai-pace reads the legacy `copilot.json` once and leaves the original file in place.
