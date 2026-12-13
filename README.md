@@ -21,7 +21,7 @@ Copilot     Monthly        █████████┃███████�
 - **Codex 5h** has used 32% of its allowance with 60% of the period elapsed. The green bar ends before the marker, so there's room to spare.
 - **Claude 5h** has used 65% in the first two hours (40%). The red bar crosses the marker. At this rate, the allowance will run out before reset.
 
-Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
+If Claude omits a reset time, ai-pace reuses the previous reset for the same window until it expires. Usage percentages always come from the latest sample. Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 
 ## Installation
 
