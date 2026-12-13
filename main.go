@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -70,6 +71,9 @@ func writeFile(path string, b []byte) {
 	check(os.Rename(f.Name(), path))
 }
 func bar(percent, pace float64, width int, color bool) string {
+	return drawBar(percent, pace, width, color, false)
+}
+func drawBar(percent, pace float64, width int, color, frozen bool) string {
 	hasPace := pace >= 0 && pace <= 1
 	if !hasPace {
 		width++ // Use the marker column for the bar itself.
@@ -85,7 +89,11 @@ func bar(percent, pace float64, width int, color bool) string {
 			if percent > pace*100 {
 				c = "31"
 			}
-			return "\033[" + c + "m" + left + "\033[0;1;97m┃\033[0m\033[" + c + "m" + right + "\033[0m"
+			marker := "97"
+			if frozen {
+				marker = "93"
+			}
+			return "\033[" + c + "m" + left + "\033[0;1;" + marker + "m┃\033[0m\033[" + c + "m" + right + "\033[0m"
 		}
 		return left + "┃" + right
 	}
@@ -134,7 +142,7 @@ func month(now time.Time) (time.Time, int) {
 	end := start.AddDate(0, 1, 0)
 	return end, int(end.Sub(start).Minutes())
 }
-func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
+func render(entries []Entry, b Budget, now time.Time, width int, color bool, h history) {
 	end, mins := month(now)
 	for _, p := range entries {
 		name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot"}[p.Provider]
@@ -154,8 +162,26 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 			if note == "" && !w.ResetsAt.IsZero() {
 				note = remaining(w.ResetsAt.Sub(now))
 			}
-			pace := elapsed(now, w.ResetsAt, w.WindowMinutes)
-			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, title, bar(w.UsedPercent, pace, width, color), w.UsedPercent, note+pauseHint(w, now, pace))
+			key := p.Provider + "/" + title
+			var billed time.Time
+			switch w {
+			case p.Usage.Primary:
+				key = p.Provider + "/primary"
+				if p.Provider == "copilot" && title == "Monthly" {
+					billed = p.Usage.ExtraStart
+				}
+			case p.Usage.Secondary:
+				key = p.Provider + "/secondary"
+			case p.Usage.Tertiary:
+				key = p.Provider + "/tertiary"
+			}
+			at, hint := h.marker(key, w, now, p.Usage.UpdatedAt, billed)
+			pace := elapsed(at, w.ResetsAt, w.WindowMinutes)
+			frozen := hint != ""
+			if !frozen {
+				hint = pauseHint(w, now, pace)
+			}
+			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, title, drawBar(w.UsedPercent, pace, width, color, frozen), w.UsedPercent, note+hint)
 			name = ""
 		}
 		u := p.Usage
@@ -275,5 +301,14 @@ func main() {
 	}
 	fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
 	st, _ := os.Stdout.Stat()
-	render(entries, b, now, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0)
+	historyFile := ""
+	if *input == "" {
+		historyFile = filepath.Join(dir, "exhausted.json")
+	}
+	h := loadHistory(historyFile, now)
+	before := maps.Clone(h)
+	render(entries, b, now, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0, h)
+	if historyFile != "" && !maps.Equal(before, h) {
+		save(historyFile, h)
+	}
 }

@@ -12,7 +12,7 @@ Codex       5h             ███████░░░░░░┃░░░�
 Claude      5h             █████████┃█████░░░░░░░░   65% 3h00m  wait 75m
             7d             █████░░░░░┃░░░░░░░░░░░░   23% 3d16h
 Antigravity Gemini 5h      ██░░░░░░░┃░░░░░░░░░░░░░   10% 2h57m
-Copilot     Monthly        █████████┃█████████████  100% 18d09h  wait reset
+Copilot     Monthly        ██████┃████████████████  100% 18d09h used up in 8d00h
             Extra          ████┃█████░░░░░░░░░░░░░   40% $4.80/$12  wait 109h48m
 ```
 
@@ -21,7 +21,9 @@ Copilot     Monthly        █████████┃███████�
 - **Codex 5h** has used 32% of its allowance with 60% of the period elapsed. The green bar ends before the marker, so there's room to spare.
 - **Claude 5h** has used 65% in the first two hours (40%). The red bar crosses the marker. With no further use, the marker will catch up in 75 minutes (25% of five hours).
 
-A trailing `wait` estimate appears only when usage is ahead of pace. It rounds up to the next minute and assumes usage stays constant. At 100% or more, `wait reset` means the next reset is the earliest time to get back on pace.
+A trailing `wait` estimate appears only when usage is ahead of pace. It rounds up to the next minute and assumes usage stays constant. At 100% or more, the marker turns yellow and stops at the estimated time of exhaustion. `used up in 8d00h` means the allowance lasted eight days. The countdown still shows time until reset.
+
+For Copilot Monthly, the first paid billing record provides an estimate. Otherwise ai-pace records the first full sample it sees in `exhausted.json`. If you check infrequently, the limit may have been reached earlier. The marker resumes moving when usage drops below 100% or a new period starts.
 
 Claude reset times persist separately in `claude-periods.json` so they survive partial refreshes. A reported reset time takes priority. If the time is missing, ai-pace drops the saved estimate when the window expires, its duration changes, or usage falls by more than one percentage point. This last rule is a heuristic for early resets. A change in reported account email or login method also clears stored windows. CodexBar may omit these fields, so some plan changes can go undetected. Usage percentages always come from the latest sample. Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 
