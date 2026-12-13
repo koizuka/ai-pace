@@ -1,0 +1,27 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestBudget(t *testing.T) {
+	now := time.Date(2028, 2, 15, 12, 0, 0, 0, time.UTC)
+	end, m := month(now)
+	p := elapsed(now, end, m)
+	if p != .5 || m != 29*1440 {
+		t.Fatal(p, m)
+	}
+	for _, limit := range []float64{50, 80, 100} {
+		s := bar(4000/limit, p, 20, false)
+		if []rune(s)[10] != '┃' || strings.Count(s, "█") != int(800/limit) {
+			t.Fatal(s)
+		}
+	}
+}
+func TestEdges(t *testing.T) {
+	if bar(150, 1, 5, false) != "█████┃" || bar(0, 0, 5, false) != "┃░░░░░" || strings.Contains(bar(30, -1, 5, false), "┃") {
+		t.Fatal("edge")
+	}
+}
