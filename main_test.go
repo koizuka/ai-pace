@@ -35,3 +35,22 @@ func TestBarWithoutPace(t *testing.T) {
 		}
 	}
 }
+
+func TestCopilotLegacy(t *testing.T) {
+	credits, count, token := 377.0, 77.0, false
+	q := quota{Credits: &credits, Count: &count, TokenBilling: &token}
+	if got := q.dollars(377); got == nil || *got != 3.08 {
+		t.Fatal(got)
+	}
+	if q.dollars(378) != nil {
+		t.Fatal("mismatch")
+	}
+	token = true
+	if q.dollars(377) != nil {
+		t.Fatal("token billing")
+	}
+	q.TokenBilling = nil
+	if q.dollars(377) != nil {
+		t.Fatal("unknown billing")
+	}
+}

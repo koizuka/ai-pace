@@ -19,6 +19,14 @@ type Window struct {
 	ResetsAt      time.Time
 }
 type Usage struct {
+	ExtraUSD *float64
+	Details  []struct {
+		Rows []struct {
+			ID         string
+			UsageValue *float64
+		}
+	} `json:",omitempty"`
+
 	Primary, Secondary, Tertiary *Window
 	UpdatedAt                    time.Time
 	ExtraRateWindows             []struct {
@@ -145,8 +153,13 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 			row(title, x.Window, "")
 		}
 		if p.Provider == "copilot" {
+			label := "Extra (manual)"
+			if u.ExtraUSD != nil && u.Primary != nil && u.Primary.ResetsAt.Equal(end) {
+				b.Spent = u.ExtraUSD
+				label = "Extra"
+			}
 			if b.Spent != nil && b.Limit != nil && *b.Limit > 0 {
-				row("Extra (manual)", &Window{100 * *b.Spent / *b.Limit, mins, end}, fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit))
+				row(label, &Window{100 * *b.Spent / *b.Limit, mins, end}, fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit))
 			} else {
 				money := func(v *float64) string {
 					if v == nil {
@@ -154,7 +167,7 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool) {
 					}
 					return fmt.Sprintf("$%.2f", *v)
 				}
-				fmt.Printf("%-11s %-14s %s/%s  (-spent USD -budget USD)\n", name, "Extra (manual)", money(b.Spent), money(b.Limit))
+				fmt.Printf("%-11s %-14s %s/%s  (-spent USD -budget USD)\n", name, label, money(b.Spent), money(b.Limit))
 			}
 		} else if c := u.ProviderCost; c != nil && c.Limit > 0 {
 			row("Extra", &Window{100 * c.Used / c.Limit, 0, c.ResetsAt}, fmt.Sprintf("%.2f/%.2f %s", c.Used, c.Limit, c.CurrencyCode))
@@ -228,6 +241,15 @@ func main() {
 			if json.Unmarshal(raw, &entries) == nil && len(entries) > 0 {
 				if e != nil {
 					fmt.Fprintln(os.Stderr, "Partial CodexBar result")
+				}
+				for _, p := range entries {
+					if p.Usage == nil {
+						continue
+					}
+					if p.Provider == "copilot" {
+						fetchExtra(p.Usage)
+					}
+					p.Usage.Details = nil
 				}
 				save(cache, entries)
 			} else if err == nil {
