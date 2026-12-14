@@ -110,3 +110,15 @@ monthly_budget_usd = 12
 - `-budget` rewrites the TOML file and removes comments.
 
 The same directory holds manual spending in `manual.json` and cached usage and billing start times in `usage.json`. On migration, ai-pace reads the legacy `copilot.json` once and leaves the original file in place.
+
+## Windows
+
+From a checkout in PowerShell, build the native executable with Go. To try it offline, supply a CodexBar JSON export from another machine.
+
+```powershell
+go build -o ai-pace.exe .
+.\ai-pace.exe -input .\usage.json -plain
+go install .
+```
+
+For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. The default live source requires CodexBar.

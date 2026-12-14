@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
+
 	"time"
 )
 
@@ -34,11 +34,7 @@ func update(file string, wait bool) error {
 		return err
 	}
 	defer lock.Close()
-	mode := syscall.LOCK_EX
-	if !wait {
-		mode |= syscall.LOCK_NB
-	}
-	if err = syscall.Flock(int(lock.Fd()), mode); err != nil {
+	if err = lockRefresh(lock, wait); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
@@ -73,7 +69,7 @@ func background(timeout time.Duration) string {
 		return "refresh failed"
 	}
 	cmd := exec.Command(exe, "--update-cache-only")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = workerAttrs()
 	if cmd.Start() != nil {
 		return "refresh failed"
 	}
