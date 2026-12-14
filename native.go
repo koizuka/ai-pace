@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -156,6 +157,25 @@ func captureClaude(dir string, r io.Reader) error {
 	return nil
 }
 
+func agyCommand(ctx context.Context) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "agy", "usage", "--json")
+	if runtime.GOOS != "windows" || !errors.Is(cmd.Err, exec.ErrNotFound) {
+		return cmd
+	}
+	// Desktop apps may inherit an older PATH or a virtualized LOCALAPPDATA.
+	home, _ := os.UserHomeDir()
+	for _, base := range []string{os.Getenv("LOCALAPPDATA"), filepath.Join(home, "AppData", "Local")} {
+		if !filepath.IsAbs(base) {
+			continue
+		}
+		path := filepath.Join(base, "agy", "bin", "agy.exe")
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return exec.CommandContext(ctx, path, "usage", "--json")
+		}
+	}
+	return cmd
+}
+
 func direct(ctx context.Context, name, dir string) *Usage {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -163,7 +183,7 @@ func direct(ctx context.Context, name, dir string) *Usage {
 	case "codex":
 		return codexUsage(ctx)
 	case "antigravity":
-		raw, err := exec.CommandContext(ctx, "agy", "usage", "--json").Output()
+		raw, err := agyCommand(ctx).Output()
 		if err == nil {
 			return agyUsage(raw)
 		}

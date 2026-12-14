@@ -143,12 +143,13 @@ The same directory holds manual spending in `manual.json` and cached usage and b
 
 ## Windows
 
-From a checkout in PowerShell, build the native executable with Go. To try it offline, supply a CodexBar JSON export from another machine.
+From a checkout in PowerShell, build the native executable with Go. Configure [direct sources](#sources) before the first refresh to run without CodexBar.
 
 ```powershell
 go build -o ai-pace.exe .
-.\ai-pace.exe -input .\usage.json -plain
+.\ai-pace.exe -refresh
+.\ai-pace.exe -cached
 go install .
 ```
 
-For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. The default live source requires CodexBar.
+For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. If Windows cannot find `agy` on PATH, ai-pace also checks `%LOCALAPPDATA%\agy\bin\agy.exe` and `%USERPROFILE%\AppData\Local\agy\bin\agy.exe`. Run `agy login --status` to check sign-in.

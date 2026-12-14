@@ -67,8 +67,13 @@ func main(){
 	if out, err := exec.Command("go", "build", "-o", exe, src).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	// Windows sandboxes can deny hard links even within a temporary directory.
+	fixture, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"gh", "agy"} {
-		if err := os.Link(exe, filepath.Join(d, name+ext)); err != nil {
+		if err := os.WriteFile(filepath.Join(d, name+ext), fixture, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,4 +89,31 @@ func main(){
 	if err != nil || len(entries) != 3 || entries[0].Usage.Primary.UsedPercent != 7 || entries[1].Usage.Primary.UsedPercent != 40 || entries[2].Usage.ExtraRateWindows[0].Window.UsedPercent != 50 {
 		t.Fatal(entries, err)
 	}
+}
+
+func TestWindowsAgyLookup(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows install paths")
+	}
+	base := t.TempDir()
+	t.Setenv("USERPROFILE", base)
+	t.Setenv("LOCALAPPDATA", filepath.Join(base, "sandbox"))
+	t.Setenv("PATH", base)
+	checkPath := func(dir string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		want := filepath.Join(dir, "agy.exe")
+		if err := os.WriteFile(want, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := agyCommand(context.Background())
+		if cmd.Err != nil || cmd.Path != want {
+			t.Fatalf("got %q (%v), want %q", cmd.Path, cmd.Err, want)
+		}
+	}
+	checkPath(filepath.Join(base, "AppData", "Local", "agy", "bin"))
+	checkPath(filepath.Join(os.Getenv("LOCALAPPDATA"), "agy", "bin"))
+	checkPath(base)
 }
