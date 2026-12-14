@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
+
 	"time"
 )
 
@@ -240,7 +240,7 @@ func main() {
 		home, err := os.UserHomeDir()
 		check(err)
 		err = update(filepath.Join(home, ".config", "ai-pace", "usage.json"), false)
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+		if errors.Is(err, lockBusy) {
 			os.Exit(3)
 		}
 		check(err)

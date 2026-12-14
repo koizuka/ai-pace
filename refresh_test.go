@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -34,20 +36,30 @@ func TestCacheFallback(t *testing.T) {
 
 func TestRefreshRecentCache(t *testing.T) {
 	d := t.TempDir()
-	exe := filepath.Join(d, "ai-pace")
+	suffix := ""
+	if runtime.GOOS == "windows" {
+		suffix = ".exe"
+	}
+	exe := filepath.Join(d, "ai-pace"+suffix)
 	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	fake := filepath.Join(d, "codexbar"+suffix)
+	src := filepath.Join(d, "fixture.go")
+	if err := os.WriteFile(src, []byte(`package main
+import "os"
+func main(){os.Stdout.WriteString(os.Getenv("FIXTURE_JSON"))}
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "build", "-o", fake, src).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 	t.Setenv("HOME", d)
+	t.Setenv("USERPROFILE", d)
 	t.Setenv("PATH", d)
-	fake := filepath.Join(d, "codexbar")
 	for _, value := range []string{"11", "23"} {
-		script := `#!/bin/sh
-echo '[{"provider":"test","usage":{"primary":{"usedPercent":` + value + `}}}]'
-`
-		if err := os.WriteFile(fake, []byte(script), 0700); err != nil {
-			t.Fatal(err)
-		}
+		t.Setenv("FIXTURE_JSON", `[{"provider":"test","usage":{"primary":{"usedPercent":`+value+`}}}]`)
 		out, err := exec.Command(exe).CombinedOutput()
 		if err != nil || !strings.Contains(string(out), value+"%") || !strings.Contains(string(out), "[fresh]") {
 			t.Fatalf("%v %s", err, out)
@@ -123,5 +135,28 @@ func TestPlanChange(t *testing.T) {
 	p.identify([]byte(`[{"provider":"claude","usage":{"loginMethod":"max"}}]`))
 	if len(p.Windows) != 0 {
 		t.Fatal("kept previous plan")
+	}
+}
+
+func TestLockContention(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	open := func() *os.File {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		return f
+	}
+	a, b := open(), open()
+	if err := lockRefresh(a, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := lockRefresh(b, false); !errors.Is(err, lockBusy) {
+		t.Fatal(err)
+	}
+	a.Close()
+	if err := lockRefresh(b, true); err != nil {
+		t.Fatal(err)
 	}
 }
