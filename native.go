@@ -189,6 +189,11 @@ func direct(ctx context.Context, name, dir string) *Usage {
 		}
 	case "copilot":
 		return directCopilot(ctx)
+	case "claude-cli":
+		if u := claudeCLI(ctx, dir); u != nil {
+			return u
+		}
+		fallthrough
 	case "claude":
 		raw, err := os.ReadFile(filepath.Join(dir, "claude-status.json"))
 		var u Usage
@@ -197,6 +202,13 @@ func direct(ctx context.Context, name, dir string) *Usage {
 		}
 	}
 	return nil
+}
+
+func providerName(source string) string {
+	if source == "claude-cli" {
+		return "claude"
+	}
+	return source
 }
 
 func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, error) {
@@ -211,20 +223,20 @@ func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, 
 	var wg sync.WaitGroup
 	seen := map[string]bool{}
 	for _, name := range names {
-		switch name {
+		switch providerName(name) {
 		case "codexbar", "codex", "antigravity", "copilot", "claude":
 		default:
 			return nil, nil, fmt.Errorf("unknown source %q", name)
 		}
-		if seen[name] {
+		if seen[providerName(name)] {
 			return nil, nil, fmt.Errorf("duplicate source %q", name)
 		}
-		seen[name] = true
+		seen[providerName(name)] = true
 	}
 	for i, name := range names {
 		wg.Go(func() {
 			if name != "codexbar" {
-				results[i].entries = []Entry{{Provider: name, Usage: direct(ctx, name, dir)}}
+				results[i].entries = []Entry{{Provider: providerName(name), Usage: direct(ctx, name, dir)}}
 				return
 			}
 			raw, _ := exec.CommandContext(ctx, "codexbar", "usage", "--json").Output()
