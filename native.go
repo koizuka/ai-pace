@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
+
 	"time"
 )
 
@@ -212,6 +212,10 @@ func providerName(source string) string {
 }
 
 func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, error) {
+	return collect(ctx, dir, names, nil)
+}
+
+func collect(ctx context.Context, dir string, names []string, publish func([]Entry, []byte)) ([]Entry, []byte, error) {
 	if len(names) == 0 {
 		names = []string{"codexbar"}
 	}
@@ -220,7 +224,7 @@ func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, 
 		data    []byte
 	}
 	results := make([]result, len(names))
-	var wg sync.WaitGroup
+	done := make(chan int, len(names))
 	seen := map[string]bool{}
 	for _, name := range names {
 		switch providerName(name) {
@@ -234,7 +238,8 @@ func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, 
 		seen[providerName(name)] = true
 	}
 	for i, name := range names {
-		wg.Go(func() {
+		go func() {
+			defer func() { done <- i }()
 			if name != "codexbar" {
 				results[i].entries = []Entry{{Provider: providerName(name), Usage: direct(ctx, name, dir)}}
 				return
@@ -257,9 +262,15 @@ func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, 
 				}
 				results[i].entries = append(results[i].entries, p)
 			}
-		})
+		}()
 	}
-	wg.Wait()
+	for range names {
+		i := <-done
+		if publish != nil {
+			r := results[i]
+			publish(r.entries, r.data)
+		}
+	}
 	var entries []Entry
 	var data []byte
 	valid := false

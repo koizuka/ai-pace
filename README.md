@@ -98,7 +98,7 @@ go build -o ai-pace .
 
 The examples below use the installed command. For a local build, use `./ai-pace` instead.
 
-Each run requests fresh data. If a previous result is available, ai-pace waits up to three seconds before showing it and continuing the refresh in the background. Run again to see the updated values. The first run waits for the fetch to finish.
+Each run requests fresh data. With a cached result, ai-pace waits up to three seconds. Each source updates its rows as soon as it finishes, so a slow source can keep showing its previous values while others already show new data. During a background refresh, the header shows the newest and oldest sample ages when they differ. Run again or use `-cached` to see further updates. The first run waits for the fetch to finish.
 
 | Command | Behavior |
 | --- | --- |
