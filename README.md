@@ -110,6 +110,7 @@ Each run requests fresh data. With a cached result, ai-pace waits up to three se
 | --- | --- |
 | `ai-pace -cached` | Read the last saved result immediately without network access. |
 | `ai-pace -refresh` | Wait for a fresh result. |
+| `ai-pace -source codex` | Run one source in the normal refresh worker and wait, without updating the shared usage cache or history. Use a source name such as `copilot`, `antigravity` or `claude-cli`. Add `-refresh` to run in the foreground instead. |
 | `ai-pace -width 16 -plain` | Use a narrower bar and disable color for this run. |
 | `ai-pace -input FILE` | Read a saved `codexbar usage --json` file. Keep raw exports private because they may contain personal data. |
 

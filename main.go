@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -248,6 +250,7 @@ func main() {
 		return
 	}
 	capture := flag.Bool("capture-claude", false, "save Claude Code status line quota fields from stdin")
+	source := flag.String("source", "", "fetch one source without changing usage history or cache")
 	cached := flag.Bool("cached", false, "use saved data without network access")
 	refresh := flag.Bool("refresh", false, "fetch usage now")
 	input := flag.String("input", "", "read CodexBar JSON file instead of cache")
@@ -256,6 +259,9 @@ func main() {
 	limit := flag.Float64("budget", -1, "save monthly Copilot budget in USD")
 	plain := flag.Bool("plain", false, "disable color")
 	flag.Parse()
+	if *source != "" && (*cached || *input != "" || *capture || *spent != -1 || *limit != -1) {
+		check(errors.New("-source cannot be combined with -cached, -input, -capture-claude, -spent or -budget"))
+	}
 	if flag.NArg() != 0 || *width < 5 || *width > 80 {
 		flag.Usage()
 		os.Exit(2)
@@ -271,6 +277,26 @@ func main() {
 			}
 		}
 	})
+	// Reproduce the normal background launch but wait for this one source.
+	if *source != "" && !*refresh {
+		exe, err := os.Executable()
+		check(err)
+		args := append([]string{}, os.Args[1:]...)
+		if args[len(args)-1] == "--" {
+			args = args[:len(args)-1]
+		}
+		args = append(args, "-refresh")
+		cmd := exec.Command(exe, args...)
+		cmd.SysProcAttr = workerAttrs()
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			if cmd.ProcessState == nil {
+				check(err)
+			}
+			os.Exit(1)
+		}
+		return
+	}
 	home, e := os.UserHomeDir()
 	check(e)
 	dir := filepath.Join(home, ".config", "ai-pace")
@@ -287,9 +313,19 @@ func main() {
 			selected = *width
 		}
 	})
-	entries, status := loadUsage(dir, *input, *cached, *refresh)
-	if ids := cfg.Display.Providers; len(ids) > 0 {
-		entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
+	var entries []Entry
+	status := "single"
+	if *source != "" {
+		var err error
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
+		defer cancel()
+		entries, _, err = sources(ctx, dir, []string{*source})
+		check(err)
+	} else {
+		entries, status = loadUsage(dir, *input, *cached, *refresh)
+		if ids := cfg.Display.Providers; len(ids) > 0 {
+			entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
+		}
 	}
 	if len(entries) == 0 {
 		check(fmt.Errorf("no enabled providers"))
@@ -314,7 +350,7 @@ func main() {
 	fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
 	st, _ := os.Stdout.Stat()
 	historyFile := ""
-	if *input == "" {
+	if *input == "" && *source == "" {
 		historyFile = filepath.Join(dir, "exhausted.json")
 	}
 	h := loadHistory(historyFile, now)

@@ -17,3 +17,5 @@ func lockRefresh(f *os.File, wait bool) error {
 	return syscall.Flock(int(f.Fd()), mode)
 }
 func workerAttrs() *syscall.SysProcAttr { return &syscall.SysProcAttr{Setsid: true} }
+
+func providerAttrs() *syscall.SysProcAttr { return nil }

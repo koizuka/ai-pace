@@ -59,8 +59,14 @@ func readCodex(r io.Reader) *Usage {
 	return nil
 }
 
+func providerCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = providerAttrs()
+	return cmd
+}
+
 func codexUsage(ctx context.Context) *Usage {
-	cmd := exec.CommandContext(ctx, "codex", "app-server")
+	cmd := providerCommand(ctx, "codex", "app-server")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil
@@ -158,7 +164,7 @@ func captureClaude(dir string, r io.Reader) error {
 }
 
 func agyCommand(ctx context.Context) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "agy", "usage", "--json")
+	cmd := providerCommand(ctx, "agy", "usage", "--json")
 	if runtime.GOOS != "windows" || !errors.Is(cmd.Err, exec.ErrNotFound) {
 		return cmd
 	}
@@ -170,7 +176,7 @@ func agyCommand(ctx context.Context) *exec.Cmd {
 		}
 		path := filepath.Join(base, "agy", "bin", "agy.exe")
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return exec.CommandContext(ctx, path, "usage", "--json")
+			return providerCommand(ctx, path, "usage", "--json")
 		}
 	}
 	return cmd
@@ -244,7 +250,7 @@ func collect(ctx context.Context, dir string, names []string, publish func([]Ent
 				results[i].entries = []Entry{{Provider: providerName(name), Usage: direct(ctx, name, dir)}}
 				return
 			}
-			raw, _ := exec.CommandContext(ctx, "codexbar", "usage", "--json").Output()
+			raw, _ := providerCommand(ctx, "codexbar", "usage", "--json").Output()
 			var entries []Entry
 			if json.Unmarshal(raw, &entries) != nil {
 				return

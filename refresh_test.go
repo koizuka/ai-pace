@@ -81,6 +81,16 @@ func main(){
 	if err := captureClaude(dir, strings.NewReader(`{"rate_limits":{"five_hour":{"used_percentage":37}}}`)); err != nil {
 		t.Fatal(err)
 	}
+	for _, args := range [][]string{{"-source", "claude"}, {"-source", "claude", "-refresh"}} {
+		out, err := exec.Command(exe, args...).CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "37%") || strings.Contains(string(out), "23%") {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	out0, err0 := exec.Command(exe, "-cached").CombinedOutput()
+	if err0 != nil || !strings.Contains(string(out0), "23%") || strings.Contains(string(out0), "37%") {
+		t.Fatalf("cache changed: %v %s", err0, out0)
+	}
 	release := filepath.Join(d, "release")
 	t.Setenv("RELEASE_FILE", release)
 	t.Setenv("WAIT_FOR_RELEASE", "1")

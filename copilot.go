@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 )
@@ -35,7 +34,7 @@ type accountInfo struct {
 }
 
 func ghAccount(ctx context.Context) *accountInfo {
-	raw, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", "/copilot_internal/user").Output()
+	raw, err := providerCommand(ctx, "gh", "api", "--hostname", "github.com", "/copilot_internal/user").Output()
 	var a accountInfo
 	if err != nil || json.Unmarshal(raw, &a) != nil {
 		return nil
@@ -106,7 +105,7 @@ func billingStart(ctx context.Context, login string, now time.Time) time.Time {
 		return time.Time{}
 	}
 	endpoint := fmt.Sprintf("users/%s/settings/billing/usage?year=%d&month=%d", login, now.UTC().Year(), now.UTC().Month())
-	data, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", endpoint).Output()
+	data, err := providerCommand(ctx, "gh", "api", "--hostname", "github.com", endpoint).Output()
 	if err != nil {
 		return time.Time{}
 	}
