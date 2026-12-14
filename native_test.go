@@ -52,10 +52,15 @@ func TestDirectRefresh(t *testing.T) {
 	}
 	src := filepath.Join(d, "fake.go")
 	script := `package main
-import("os";"fmt")
+import("os";"fmt";"bufio";"strings")
 func main(){
  switch os.Args[1]{
- case "app-server":fmt.Println("{\"id\":2,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":7,\"windowDurationMins\":300}}}}")
+ case "app-server":
+ scanner:=bufio.NewScanner(os.Stdin)
+ for scanner.Scan(){
+ if strings.Contains(scanner.Text(),"account/rateLimits/read"){break}
+ }
+ fmt.Println("{\"id\":2,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":7,\"windowDurationMins\":300}}}}")
  case "usage":fmt.Println("{\"command\":{\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"window\":\"5h\",\"remaining_fraction\":0.5}]}]}}}")
  case "api":fmt.Println("{\"quota_snapshots\":{\"premium_interactions\":{\"percent_remaining\":60}}}")
  }
@@ -86,7 +91,18 @@ func main(){
 		t.Fatal(err)
 	}
 	entries, err := readUsage(f)
-	if err != nil || len(entries) != 3 || entries[0].Usage.Primary.UsedPercent != 7 || entries[1].Usage.Primary.UsedPercent != 40 || entries[2].Usage.ExtraRateWindows[0].Window.UsedPercent != 50 {
+	if err != nil || len(entries) != 3 {
+		t.Fatal(entries, err)
+	}
+	for _, e := range entries {
+		if e.Usage == nil {
+			t.Fatalf("missing usage for %s", e.Provider)
+		}
+	}
+	if entries[0].Usage.Primary == nil || entries[1].Usage.Primary == nil || len(entries[2].Usage.ExtraRateWindows) == 0 {
+		t.Fatal("missing quota windows")
+	}
+	if entries[0].Usage.Primary.UsedPercent != 7 || entries[1].Usage.Primary.UsedPercent != 40 || entries[2].Usage.ExtraRateWindows[0].Window.UsedPercent != 50 {
 		t.Fatal(entries, err)
 	}
 }
