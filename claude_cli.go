@@ -45,6 +45,7 @@ func claudeReset(line string, now time.Time, mins int) time.Time {
 		return time.Time{}
 	}
 	stamp = strings.TrimSuffix(stamp, " (UTC)")
+	stamp = strings.Replace(stamp, " at ", ", ", 1)
 	for _, layout := range []string{"Jan 2, 3:04pm 2006", "Jan 2, 3pm 2006"} {
 		for _, year := range []int{now.UTC().Year(), now.UTC().Year() + 1} {
 			end, err := time.Parse(layout, stamp+" "+strconv.Itoa(year))
