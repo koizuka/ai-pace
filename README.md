@@ -1,6 +1,6 @@
 # ai-pace
 
-See your AI subscription usage in one terminal view. Each row shows a quota from [CodexBar](https://github.com/steipete/CodexBar) and a pace marker that helps you spot which limits you might hit before the next reset.
+See your AI subscription usage in one terminal view. Each row shows a quota from a local CLI or [CodexBar](https://github.com/steipete/CodexBar) and a pace marker that helps you spot which limits you might hit before the next reset.
 
 ## Example
 
@@ -27,9 +27,39 @@ For Copilot Monthly, the first paid billing record provides an estimate. Otherwi
 
 Claude reset times persist separately in `claude-periods.json` so they survive partial refreshes. A reported reset time takes priority. If the time is missing, ai-pace drops the saved estimate when the window expires, its duration changes, or usage falls by more than one percentage point. This last rule is a heuristic for early resets. A change in reported account email or login method also clears stored windows. CodexBar may omit these fields, so some plan changes can go undetected. Usage percentages always come from the latest sample. Rows without enough timing data omit the marker. Copilot’s **Extra** row shows spending against the monthly budget in place of a countdown. Its marker starts at the first paid billing record.
 
+## Sources
+
+To run without CodexBar, put this line **above all section headers** in `~/.config/ai-pace/config.toml` (on Windows, `%USERPROFILE%\.config\ai-pace\config.toml`). Include only the providers you use.
+
+```toml
+sources = ["codex", "claude", "copilot", "antigravity"]
+```
+
+| Source | Prerequisite |
+| --- | --- |
+| codex | A signed-in Codex CLI on PATH supporting `codex app-server` and `account/rateLimits/read`. |
+| claude | The Claude Code status line setup below. This snapshot updates only when Claude Code sends quota fields. |
+| copilot | GitHub CLI signed in to github.com. See the overage section for legacy request billing. |
+| antigravity | A signed-in Antigravity CLI with `agy usage --json` and grouped quota buckets. |
+| codexbar | Optional. Supplies other enabled providers. Explicit sources take precedence. |
+
+Sources run concurrently. Use `-refresh` after changing sources. A missing direct source appears as unavailable if another source succeeds. The display filter only controls which rows appear.
+
+### Claude Code status line
+
+After installing ai-pace on PATH, merge the following setting into your Claude Code settings if you want a simple quota status line. This replaces any existing status line command. See the [Claude Code documentation](https://code.claude.com/docs/en/statusline) for custom integrations.
+
+```json
+{
+  "statusLine": {"type": "command", "command": "ai-pace -capture-claude"}
+}
+```
+
+This command reads JSON from stdin, prints the available quota percentages and saves only the five-hour and seven-day windows with a timestamp in `claude-status.json`. It does not query Claude or run a model turn. Before the first sample, Claude usage is unavailable. Check the sample age when Claude Code is idle.
+
 ## Installation
 
-Install Go (see [go.mod](go.mod) for the required version), make sure `codexbar` is on your `PATH`, and enable your providers in CodexBar.
+Install Go (see [go.mod](go.mod) for the required version), then configure the sources below. By default ai-pace uses `codexbar` on your PATH and the providers enabled in CodexBar.
 
 ### Install or update
 

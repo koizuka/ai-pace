@@ -10,10 +10,11 @@ import (
 )
 
 type quota struct {
-	Credits      *float64 `json:"credits_used"`
-	Count        *float64 `json:"overage_count"`
-	TokenBilling *bool    `json:"token_based_billing"`
-	Unlimited    bool
+	PercentRemaining *float64 `json:"percent_remaining"`
+	Credits          *float64 `json:"credits_used"`
+	Count            *float64 `json:"overage_count"`
+	TokenBilling     *bool    `json:"token_based_billing"`
+	Unlimited        bool
 }
 
 func (q quota) dollars(credits float64) *float64 {
@@ -25,6 +26,43 @@ func (q quota) dollars(credits float64) *float64 {
 	return &amount
 }
 
+type accountInfo struct {
+	Login  string
+	Reset  time.Time `json:"quota_reset_date_utc"`
+	Quotas struct {
+		Premium quota `json:"premium_interactions"`
+	} `json:"quota_snapshots"`
+}
+
+func ghAccount(ctx context.Context) *accountInfo {
+	raw, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", "/copilot_internal/user").Output()
+	var a accountInfo
+	if err != nil || json.Unmarshal(raw, &a) != nil {
+		return nil
+	}
+	return &a
+}
+func (a *accountInfo) extra(ctx context.Context, u *Usage, credits float64) {
+	u.ExtraUSD = a.Quotas.Premium.dollars(credits)
+	if u.ExtraUSD != nil && *u.ExtraUSD > 0 {
+		u.ExtraStart = billingStart(ctx, a.Login, time.Now())
+	}
+}
+func directCopilot(ctx context.Context) *Usage {
+	a := ghAccount(ctx)
+	if a == nil {
+		return nil
+	}
+	q := a.Quotas.Premium
+	if q.PercentRemaining == nil || q.Unlimited {
+		return nil
+	}
+	u := &Usage{UpdatedAt: time.Now(), Primary: &Window{UsedPercent: max(0, min(100, 100-*q.PercentRemaining)), ResetsAt: a.Reset}}
+	if q.Credits != nil {
+		a.extra(ctx, u, *q.Credits)
+	}
+	return u
+}
 func fetchExtra(u *Usage) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
@@ -33,18 +71,8 @@ func fetchExtra(u *Usage) {
 			if r.ID != "copilot-seat-credits" || r.UsageValue == nil {
 				continue
 			}
-			raw, err := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", "/copilot_internal/user").Output()
-			var account struct {
-				Login  string
-				Quotas struct {
-					Premium quota `json:"premium_interactions"`
-				} `json:"quota_snapshots"`
-			}
-			if err == nil && json.Unmarshal(raw, &account) == nil {
-				u.ExtraUSD = account.Quotas.Premium.dollars(*r.UsageValue)
-				if u.ExtraUSD != nil && *u.ExtraUSD > 0 {
-					u.ExtraStart = billingStart(ctx, account.Login, time.Now())
-				}
+			if a := ghAccount(ctx); a != nil {
+				a.extra(ctx, u, *r.UsageValue)
 			}
 			return
 		}

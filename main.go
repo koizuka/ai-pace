@@ -32,11 +32,8 @@ type Usage struct {
 
 	Primary, Secondary, Tertiary *Window
 	UpdatedAt                    time.Time
-	ExtraRateWindows             []struct {
-		Title  string
-		Window *Window
-	}
-	ProviderCost *struct {
+	ExtraRateWindows             []namedWindow
+	ProviderCost                 *struct {
 		Used, Limit  float64
 		CurrencyCode string
 		ResetsAt     time.Time
@@ -246,8 +243,9 @@ func main() {
 		check(err)
 		return
 	}
+	capture := flag.Bool("capture-claude", false, "save Claude Code status line quota fields from stdin")
 	cached := flag.Bool("cached", false, "use saved data without network access")
-	refresh := flag.Bool("refresh", false, "fetch CodexBar data now")
+	refresh := flag.Bool("refresh", false, "fetch usage now")
 	input := flag.String("input", "", "read CodexBar JSON file instead of cache")
 	width := flag.Int("width", 22, "bar width (5-80)")
 	spent := flag.Float64("spent", -1, "save current UTC month's Copilot extra spend in USD")
@@ -274,6 +272,10 @@ func main() {
 	dir := filepath.Join(home, ".config", "ai-pace")
 	check(os.MkdirAll(dir, 0700))
 	now := time.Now()
+	if *capture {
+		check(captureClaude(dir, os.Stdin))
+		return
+	}
 	cfg, b := settings(dir, now, *limit, *spent)
 	selected := cfg.Display.Width
 	flag.Visit(func(f *flag.Flag) {

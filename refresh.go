@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/BurntSushi/toml"
 	"time"
 )
 
@@ -39,24 +40,14 @@ func update(file string, wait bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
-	data, err := exec.CommandContext(ctx, "codexbar", "usage", "--json").Output()
-	var entries []Entry
-	if json.Unmarshal(data, &entries) != nil {
-		return fmt.Errorf("invalid CodexBar output (%v)", err)
+	dir := filepath.Dir(file)
+	var cfg Config
+	if _, e := toml.DecodeFile(filepath.Join(dir, "config.toml"), &cfg); e != nil && !os.IsNotExist(e) {
+		return e
 	}
-	valid := false
-	for _, p := range entries {
-		if p.Usage == nil {
-			continue
-		}
-		valid = true
-		if p.Provider == "copilot" {
-			fetchExtra(p.Usage)
-		}
-		p.Usage.Details = nil
-	}
-	if !valid {
-		return fmt.Errorf("no CodexBar usage (%v)", err)
+	entries, data, err := sources(ctx, dir, cfg.Sources)
+	if err != nil {
+		return err
 	}
 	updateClaudePeriods(file, entries, data, time.Now())
 	save(file, entries)
@@ -102,7 +93,7 @@ func loadUsage(dir, input string, cached, refresh bool) ([]Entry, string) {
 	if cached {
 		check(err)
 	} else if refresh || err != nil {
-		fmt.Fprintln(os.Stderr, "Fetching CodexBar usage…")
+		fmt.Fprintln(os.Stderr, "Fetching usage…")
 		if e := update(file, true); e != nil {
 			if err != nil {
 				check(e)
