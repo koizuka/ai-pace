@@ -291,15 +291,21 @@ func main() {
 		check(fmt.Errorf("no enabled providers"))
 	}
 	now = time.Now()
-	var oldest time.Time
+	var oldest, newest time.Time
 	for _, p := range entries {
+		if p.Usage != nil && p.Usage.UpdatedAt.After(newest) {
+			newest = p.Usage.UpdatedAt
+		}
 		if p.Usage != nil && (oldest.IsZero() || p.Usage.UpdatedAt.Before(oldest)) {
 			oldest = p.Usage.UpdatedAt
 		}
 	}
 	age := ""
 	if !oldest.IsZero() {
-		age = fmt.Sprintf(" · oldest %s ago", max(time.Duration(0), now.Sub(oldest)).Truncate(time.Second))
+		if status == "cache, updating" && newest.After(oldest) {
+			age = fmt.Sprintf(" · latest %s", max(time.Duration(0), now.Sub(newest)).Truncate(time.Second))
+		}
+		age += fmt.Sprintf(" · oldest %s ago", max(time.Duration(0), now.Sub(oldest)).Truncate(time.Second))
 	}
 	fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
 	st, _ := os.Stdout.Stat()

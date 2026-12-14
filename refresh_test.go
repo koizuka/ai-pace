@@ -47,8 +47,16 @@ func TestRefreshRecentCache(t *testing.T) {
 	fake := filepath.Join(d, "codexbar"+suffix)
 	src := filepath.Join(d, "fixture.go")
 	if err := os.WriteFile(src, []byte(`package main
-import "os"
-func main(){os.Stdout.WriteString(os.Getenv("FIXTURE_JSON"))}
+import ("os";"time")
+func main(){
+ if os.Getenv("WAIT_FOR_RELEASE")=="1" {
+ for i:=0;i<500;i++{
+ if _,err:=os.Stat(os.Getenv("RELEASE_FILE"));err==nil{break}
+ time.Sleep(20*time.Millisecond)
+ }
+ }
+ os.Stdout.WriteString(os.Getenv("FIXTURE_JSON"))
+}
 `), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +73,40 @@ func main(){os.Stdout.WriteString(os.Getenv("FIXTURE_JSON"))}
 			t.Fatalf("%v %s", err, out)
 		}
 	}
+	// A second source must publish while CodexBar is still blocked.
+	dir := filepath.Join(d, ".config", "ai-pace")
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(`sources=["codexbar","claude"]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := captureClaude(dir, strings.NewReader(`{"rate_limits":{"five_hour":{"used_percentage":37}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	release := filepath.Join(d, "release")
+	t.Setenv("RELEASE_FILE", release)
+	t.Setenv("WAIT_FOR_RELEASE", "1")
+	t.Setenv("FIXTURE_JSON", `[{"provider":"test","usage":{"primary":{"usedPercent":51}}}]`)
+	result := make(chan error, 1)
+	go func() { result <- update(filepath.Join(dir, "usage.json"), true) }()
+	out, err := exec.Command(exe, "-cached").CombinedOutput()
+	deadline := time.Now().Add(5 * time.Second)
+	for err == nil && !strings.Contains(string(out), "37%") && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+		out, err = exec.Command(exe, "-cached").CombinedOutput()
+	}
+	if e := os.WriteFile(release, nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := <-result; e != nil {
+		t.Fatal(e)
+	}
+	if err != nil || !strings.Contains(string(out), "37%") || !strings.Contains(string(out), "23%") {
+		t.Fatalf("partial snapshot: %v %s", err, out)
+	}
+	final, e := readUsage(filepath.Join(dir, "usage.json"))
+	if e != nil || len(final) != 2 || final[0].Usage.Primary.UsedPercent != 51 || final[1].Provider != "claude" {
+		t.Fatal(final, e)
+	}
+
 }
 
 func TestRestoreClaudeResets(t *testing.T) {
@@ -158,5 +200,17 @@ func TestLockContention(t *testing.T) {
 	a.Close()
 	if err := lockRefresh(b, true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPartialRefresh(t *testing.T) {
+	old := []Entry{{Provider: "claude", Usage: &Usage{Primary: &Window{UsedPercent: 5}}}, {Provider: "codex", Usage: &Usage{}}}
+	fast := Entry{Provider: "claude", Usage: &Usage{Primary: &Window{UsedPercent: 21}}}
+	next, changed := overlay(old, []Entry{fast})
+	if !changed || len(next) != 2 || next[0] != fast || next[1] != old[1] {
+		t.Fatal(next)
+	}
+	if _, changed = overlay(next, []Entry{{Provider: "codex"}}); changed {
+		t.Fatal("failed source published")
 	}
 }

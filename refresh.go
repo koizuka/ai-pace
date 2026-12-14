@@ -7,9 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/BurntSushi/toml"
-	"time"
 )
 
 func readUsage(file string) ([]Entry, error) {
@@ -45,13 +45,52 @@ func update(file string, wait bool) error {
 	if _, e := toml.DecodeFile(filepath.Join(dir, "config.toml"), &cfg); e != nil && !os.IsNotExist(e) {
 		return e
 	}
-	entries, data, err := sources(ctx, dir, cfg.Sources)
+	previous, _ := readUsage(file)
+	pending := len(cfg.Sources)
+	entries, _, err := collect(ctx, dir, cfg.Sources, func(batch []Entry, data []byte) {
+		pending--
+		updateClaudePeriods(file, batch, data, time.Now())
+		if pending > 0 && len(previous) > 0 {
+			if merged, changed := overlay(previous, batch); changed {
+				previous = merged
+				save(file, previous)
+			}
+		}
+	})
 	if err != nil {
 		return err
 	}
-	updateClaudePeriods(file, entries, data, time.Now())
+
 	save(file, entries)
 	return nil
+}
+
+// Keep pending rows in place until the ordered final snapshot is ready.
+// Replace all rows for a provider together, including multi-account results.
+func overlay(old, batch []Entry) ([]Entry, bool) {
+	ready := map[string][]Entry{}
+	for _, p := range batch {
+		if p.Usage != nil {
+			ready[p.Provider] = append(ready[p.Provider], p)
+		}
+	}
+	if len(ready) == 0 {
+		return old, false
+	}
+	out := make([]Entry, 0, len(old))
+	for _, p := range old {
+		if rows, ok := ready[p.Provider]; ok {
+			out = append(out, rows...)
+			ready[p.Provider] = nil
+		} else {
+			out = append(out, p)
+		}
+	}
+	for _, p := range batch {
+		out = append(out, ready[p.Provider]...)
+		ready[p.Provider] = nil
+	}
+	return out, true
 }
 
 func background(timeout time.Duration) string {
@@ -107,6 +146,11 @@ func loadUsage(dir, input string, cached, refresh bool) ([]Entry, string) {
 		status = background(3 * time.Second)
 		if status != "fresh" {
 			status = "cache, " + status
+		}
+	}
+	if status == "cache, updating" {
+		if latest, e := readUsage(file); e == nil {
+			old = latest
 		}
 	}
 	if status == "fresh" {
