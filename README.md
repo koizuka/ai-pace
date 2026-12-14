@@ -38,12 +38,19 @@ sources = ["codex", "claude", "copilot", "antigravity"]
 | Source | Prerequisite |
 | --- | --- |
 | codex | A signed-in Codex CLI on PATH supporting `codex app-server` and `account/rateLimits/read`. |
+| claude-cli | Signed-in Claude Code supporting local `claude -p /usage --output-format json`. Includes model-specific weekly quotas such as Fable. |
 | claude | The Claude Code status line setup below. This snapshot updates only when Claude Code sends quota fields. |
 | copilot | GitHub CLI signed in to github.com. See the overage section for legacy request billing. |
 | antigravity | A signed-in Antigravity CLI with `agy usage --json` and grouped quota buckets. |
 | codexbar | Optional. Supplies other enabled providers. Explicit sources take precedence. |
 
 Sources run concurrently. Use `-refresh` after changing sources. A missing direct source appears as unavailable if another source succeeds. The display filter only controls which rows appear.
+
+### Claude Code CLI
+
+Replace `"claude"` with `"claude-cli"` in `sources` and run `ai-pace -refresh`. Keep `"claude"` as the display filter name. Use only one Claude source. On Windows, ai-pace also looks for `%USERPROFILE%\.local\bin\claude.exe` if the command is missing from PATH.
+
+Each refresh runs the local `/usage` command with tools disabled. Tested on Claude Code 2.1.346. Only quota rows from the English local command result are retained. A model appears only when the CLI reports its weekly limit. If the command fails or its output is unsupported, ai-pace uses the last status line snapshot below, which has no model-specific rows. Check the sample age.
 
 ### Claude Code status line
 
