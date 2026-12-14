@@ -50,3 +50,21 @@ func TestClaudeCLIFallback(t *testing.T) {
 		t.Fatal("duplicate provider")
 	}
 }
+
+func TestClaudeCLIMacOSResetTimes(t *testing.T) {
+	now := time.Date(2026, 12, 14, 14, 30, 0, 0, time.UTC)
+	raw := []byte(`{"local_command":"usage","result":"Current session: 0% used · 2h of 5h · resets Dec 14 at 5:30pm (UTC)\nCurrent week (all models): 14% used · resets Dec 15 at 3pm (UTC)\nCurrent week (Fable): 23% used · resets Dec 15 at 3pm (UTC)"}`)
+	u := parseClaudeCLI(raw, now)
+	if u == nil || u.Primary == nil || u.Secondary == nil || len(u.ExtraRateWindows) != 1 {
+		t.Fatalf("missing windows: %+v", u)
+	}
+	if got := u.Primary.ResetsAt; !got.Equal(now.Add(3 * time.Hour)) {
+		t.Errorf("session reset: %v", got)
+	}
+	want := time.Date(2026, 12, 15, 15, 0, 0, 0, time.UTC)
+	for _, w := range []*Window{u.Secondary, u.ExtraRateWindows[0].Window} {
+		if !w.ResetsAt.Equal(want) {
+			t.Errorf("weekly reset: got %v, want %v", w.ResetsAt, want)
+		}
+	}
+}
