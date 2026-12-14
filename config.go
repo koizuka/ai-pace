@@ -13,6 +13,7 @@ import (
 )
 
 type Config struct {
+	Sources []string `toml:"sources,omitempty"`
 	Display struct {
 		Width     int      `toml:"width"`
 		Providers []string `toml:"providers"`
