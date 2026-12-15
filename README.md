@@ -166,4 +166,4 @@ go build -o ai-pace.exe .
 go install .
 ```
 
-For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. If Windows cannot find `agy` on PATH, ai-pace also checks `%LOCALAPPDATA%\agy\bin\agy.exe` and `%USERPROFILE%\AppData\Local\agy\bin\agy.exe`. Run `agy login --status` to check sign-in.
+For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. If Windows cannot find `agy` on PATH, ai-pace also checks `%LOCALAPPDATA%\agy\bin\agy.exe` and `%USERPROFILE%\AppData\Local\agy\bin\agy.exe`. Run `agy login --status` to check sign-in. On Windows, ai-pace disables the [periodic auto-update check](https://antigravity.google/docs/cli/troubleshooting/) only for its `agy usage --json` process to avoid a flashing console. Running `agy` directly still uses your own update settings.

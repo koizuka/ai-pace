@@ -163,8 +163,17 @@ func captureClaude(dir string, r io.Reader) error {
 	return nil
 }
 
+func agyUsageCommand(ctx context.Context, path string) *exec.Cmd {
+	cmd := providerCommand(ctx, path, "usage", "--json")
+	if runtime.GOOS == "windows" {
+		// The periodic agy updater can open its own console even for a hidden usage query.
+		cmd.Env = append(cmd.Environ(), "AGY_CLI_DISABLE_AUTO_UPDATE=true")
+	}
+	return cmd
+}
+
 func agyCommand(ctx context.Context) *exec.Cmd {
-	cmd := providerCommand(ctx, "agy", "usage", "--json")
+	cmd := agyUsageCommand(ctx, "agy")
 	if runtime.GOOS != "windows" || !errors.Is(cmd.Err, exec.ErrNotFound) {
 		return cmd
 	}
@@ -176,7 +185,7 @@ func agyCommand(ctx context.Context) *exec.Cmd {
 		}
 		path := filepath.Join(base, "agy", "bin", "agy.exe")
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return providerCommand(ctx, path, "usage", "--json")
+			return agyUsageCommand(ctx, path)
 		}
 	}
 	return cmd
