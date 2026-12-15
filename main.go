@@ -234,7 +234,46 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 		}
 	}
 }
+
+// A hidden Windows worker cannot write directly to the parent console.
+// Return data over pipes and let the parent handle terminal output and color.
+func singleSource(dir, name string, foreground bool) ([]Entry, error) {
+	if foreground {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
+		defer cancel()
+		entries, _, err := sources(ctx, dir, []string{name})
+		return entries, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, "--collect-source", name)
+	cmd.SysProcAttr = workerAttrs()
+	raw, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
+			return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(string(exit.Stderr)), "ai-pace: "))
+		}
+		return nil, err
+	}
+	var entries []Entry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return nil, fmt.Errorf("invalid source worker output: %w", err)
+	}
+	return entries, nil
+}
+
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--collect-source" {
+		home, err := os.UserHomeDir()
+		check(err)
+		entries, err := singleSource(filepath.Join(home, ".config", "ai-pace"), os.Args[2], true)
+		check(err)
+		check(json.NewEncoder(os.Stdout).Encode(entries))
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		check(runUpdate(os.Args[2:]))
 		return
@@ -277,26 +316,6 @@ func main() {
 			}
 		}
 	})
-	// Reproduce the normal background launch but wait for this one source.
-	if *source != "" && !*refresh {
-		exe, err := os.Executable()
-		check(err)
-		args := append([]string{}, os.Args[1:]...)
-		if args[len(args)-1] == "--" {
-			args = args[:len(args)-1]
-		}
-		args = append(args, "-refresh")
-		cmd := exec.Command(exe, args...)
-		cmd.SysProcAttr = workerAttrs()
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			if cmd.ProcessState == nil {
-				check(err)
-			}
-			os.Exit(1)
-		}
-		return
-	}
 	home, e := os.UserHomeDir()
 	check(e)
 	dir := filepath.Join(home, ".config", "ai-pace")
@@ -317,9 +336,7 @@ func main() {
 	status := "single"
 	if *source != "" {
 		var err error
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
-		defer cancel()
-		entries, _, err = sources(ctx, dir, []string{*source})
+		entries, err = singleSource(dir, *source, *refresh)
 		check(err)
 	} else {
 		entries, status = loadUsage(dir, *input, *cached, *refresh)

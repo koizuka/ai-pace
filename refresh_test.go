@@ -81,11 +81,15 @@ func main(){
 	if err := captureClaude(dir, strings.NewReader(`{"rate_limits":{"five_hour":{"used_percentage":37}}}`)); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"-source", "claude"}, {"-source", "claude", "-refresh"}} {
+	for _, args := range [][]string{{"--source", "claude"}, {"-source", "claude", "-refresh"}} {
 		out, err := exec.Command(exe, args...).CombinedOutput()
 		if err != nil || !strings.Contains(string(out), "37%") || strings.Contains(string(out), "23%") {
 			t.Fatalf("%v %s", err, out)
 		}
+	}
+	bad, badErr := exec.Command(exe, "--source", "missing").CombinedOutput()
+	if badErr == nil || !strings.Contains(string(bad), "unknown source") || strings.Count(string(bad), "ai-pace:") != 1 {
+		t.Fatalf("worker error not relayed: %v %s", badErr, bad)
 	}
 	out0, err0 := exec.Command(exe, "-cached").CombinedOutput()
 	if err0 != nil || !strings.Contains(string(out0), "23%") || strings.Contains(string(out0), "37%") {
