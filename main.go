@@ -197,7 +197,11 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 			row("", u.Secondary, "")
 		}
 		row("Third", u.Tertiary, "")
-		for _, x := range u.ExtraRateWindows {
+		windows := u.ExtraRateWindows
+		if p.Provider == "antigravity" {
+			windows = antigravityRows(windows)
+		}
+		for _, x := range windows {
 			if p.Provider == "antigravity" && strings.HasPrefix(x.Title, "Claude/GPT ") && x.Window != nil && x.Window.UsedPercent == 0 {
 				continue
 			}
@@ -387,4 +391,37 @@ func main() {
 	if historyFile != "" && !maps.Equal(before, h) {
 		save(historyFile, h)
 	}
+}
+
+// Keep the first-seen model order, then show short windows before weekly ones.
+func antigravityRows(windows []namedWindow) []namedWindow {
+	type group struct{ short, weekly []namedWindow }
+	var groups []*group
+	models := make(map[string]*group)
+	for _, w := range windows {
+		model, period := w.Title, ""
+		if i := strings.LastIndexByte(w.Title, ' '); i >= 0 {
+			switch w.Title[i+1:] {
+			case "5h", "5-hour", "7d", "weekly":
+				model, period = w.Title[:i], w.Title[i+1:]
+			}
+		}
+		g := models[model]
+		if g == nil {
+			g = &group{}
+			models[model] = g
+			groups = append(groups, g)
+		}
+		if period == "weekly" || period == "7d" {
+			g.weekly = append(g.weekly, w)
+		} else {
+			g.short = append(g.short, w)
+		}
+	}
+	rows := make([]namedWindow, 0, len(windows))
+	for _, g := range groups {
+		rows = append(rows, g.short...)
+		rows = append(rows, g.weekly...)
+	}
+	return rows
 }
