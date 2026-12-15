@@ -75,6 +75,9 @@ func settings(dir string, now time.Time, limit, spent float64) (Config, Budget) 
 	}
 	if migrate || limit >= 0 {
 		var buf bytes.Buffer
+		if len(cfg.Sources) == 0 {
+			buf.WriteString(sourceTemplate)
+		}
 		check(toml.NewEncoder(&buf).Encode(cfg))
 		writeFile(file, buf.Bytes())
 	}
