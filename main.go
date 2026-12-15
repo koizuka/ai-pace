@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -232,7 +234,46 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 		}
 	}
 }
+
+// A hidden Windows worker cannot write directly to the parent console.
+// Return data over pipes and let the parent handle terminal output and color.
+func singleSource(dir, name string, foreground bool) ([]Entry, error) {
+	if foreground {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
+		defer cancel()
+		entries, _, err := sources(ctx, dir, []string{name})
+		return entries, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, "--collect-source", name)
+	cmd.SysProcAttr = workerAttrs()
+	raw, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && len(exit.Stderr) > 0 {
+			return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(string(exit.Stderr)), "ai-pace: "))
+		}
+		return nil, err
+	}
+	var entries []Entry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return nil, fmt.Errorf("invalid source worker output: %w", err)
+	}
+	return entries, nil
+}
+
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--collect-source" {
+		home, err := os.UserHomeDir()
+		check(err)
+		entries, err := singleSource(filepath.Join(home, ".config", "ai-pace"), os.Args[2], true)
+		check(err)
+		check(json.NewEncoder(os.Stdout).Encode(entries))
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		check(runUpdate(os.Args[2:]))
 		return
@@ -248,6 +289,7 @@ func main() {
 		return
 	}
 	capture := flag.Bool("capture-claude", false, "save Claude Code status line quota fields from stdin")
+	source := flag.String("source", "", "fetch one source without changing usage history or cache")
 	cached := flag.Bool("cached", false, "use saved data without network access")
 	refresh := flag.Bool("refresh", false, "fetch usage now")
 	input := flag.String("input", "", "read CodexBar JSON file instead of cache")
@@ -256,6 +298,9 @@ func main() {
 	limit := flag.Float64("budget", -1, "save monthly Copilot budget in USD")
 	plain := flag.Bool("plain", false, "disable color")
 	flag.Parse()
+	if *source != "" && (*cached || *input != "" || *capture || *spent != -1 || *limit != -1) {
+		check(errors.New("-source cannot be combined with -cached, -input, -capture-claude, -spent or -budget"))
+	}
 	if flag.NArg() != 0 || *width < 5 || *width > 80 {
 		flag.Usage()
 		os.Exit(2)
@@ -287,9 +332,17 @@ func main() {
 			selected = *width
 		}
 	})
-	entries, status := loadUsage(dir, *input, *cached, *refresh)
-	if ids := cfg.Display.Providers; len(ids) > 0 {
-		entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
+	var entries []Entry
+	status := "single"
+	if *source != "" {
+		var err error
+		entries, err = singleSource(dir, *source, *refresh)
+		check(err)
+	} else {
+		entries, status = loadUsage(dir, *input, *cached, *refresh)
+		if ids := cfg.Display.Providers; len(ids) > 0 {
+			entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
+		}
 	}
 	if len(entries) == 0 {
 		check(fmt.Errorf("no enabled providers"))
@@ -314,7 +367,7 @@ func main() {
 	fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
 	st, _ := os.Stdout.Stat()
 	historyFile := ""
-	if *input == "" {
+	if *input == "" && *source == "" {
 		historyFile = filepath.Join(dir, "exhausted.json")
 	}
 	h := loadHistory(historyFile, now)

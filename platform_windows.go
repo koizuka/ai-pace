@@ -18,3 +18,9 @@ func lockRefresh(f *os.File, wait bool) error {
 func workerAttrs() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW}
 }
+
+// A background refresh has no visible console. Apply the flags to each CLI
+// as well, including command shims started by Windows.
+func providerAttrs() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW, HideWindow: true}
+}

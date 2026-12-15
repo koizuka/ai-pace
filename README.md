@@ -110,6 +110,7 @@ Each run requests fresh data. With a cached result, ai-pace waits up to three se
 | --- | --- |
 | `ai-pace -cached` | Read the last saved result immediately without network access. |
 | `ai-pace -refresh` | Wait for a fresh result. |
+| `ai-pace -source codex` | Run one source in the normal refresh worker and wait, without updating the shared usage cache or history. Use a source name such as `copilot`, `antigravity` or `claude-cli`. Add `-refresh` to run in the foreground instead. |
 | `ai-pace -width 16 -plain` | Use a narrower bar and disable color for this run. |
 | `ai-pace -input FILE` | Read a saved `codexbar usage --json` file. Keep raw exports private because they may contain personal data. |
 
@@ -165,4 +166,4 @@ go build -o ai-pace.exe .
 go install .
 ```
 
-For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. If Windows cannot find `agy` on PATH, ai-pace also checks `%LOCALAPPDATA%\agy\bin\agy.exe` and `%USERPROFILE%\AppData\Local\agy\bin\agy.exe`. Run `agy login --status` to check sign-in.
+For installation, put the Go bin directory on PATH (normally `%USERPROFILE%\go\bin`). Settings and cache files live in `%USERPROFILE%\.config\ai-pace`. Use Windows Terminal for Unicode bars. If Windows cannot find `agy` on PATH, ai-pace also checks `%LOCALAPPDATA%\agy\bin\agy.exe` and `%USERPROFILE%\AppData\Local\agy\bin\agy.exe`. Run `agy login --status` to check sign-in. On Windows, ai-pace disables the [periodic auto-update check](https://antigravity.google/docs/cli/troubleshooting/) only for its `agy usage --json` process to avoid a flashing console. Running `agy` directly still uses your own update settings.

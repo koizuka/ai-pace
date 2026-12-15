@@ -25,7 +25,7 @@ func claudeCLI(ctx context.Context, dir string) *Usage {
 	} else if err != nil {
 		return nil
 	}
-	cmd := exec.CommandContext(ctx, path, "-p", "/usage", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "user")
+	cmd := providerCommand(ctx, path, "-p", "/usage", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "user")
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "TZ=UTC")
 	cmd.WaitDelay = time.Second

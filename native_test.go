@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,7 @@ func TestWindowsAgyLookup(t *testing.T) {
 	t.Setenv("USERPROFILE", base)
 	t.Setenv("LOCALAPPDATA", filepath.Join(base, "sandbox"))
 	t.Setenv("PATH", base)
+	t.Setenv("AGY_CLI_DISABLE_AUTO_UPDATE", "false")
 	checkPath := func(dir string) {
 		t.Helper()
 		if err := os.MkdirAll(dir, 0700); err != nil {
@@ -125,6 +127,9 @@ func TestWindowsAgyLookup(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := agyCommand(context.Background())
+		if !slices.Contains(cmd.Environ(), "AGY_CLI_DISABLE_AUTO_UPDATE=true") || slices.Contains(cmd.Environ(), "AGY_CLI_DISABLE_AUTO_UPDATE=false") || os.Getenv("AGY_CLI_DISABLE_AUTO_UPDATE") != "false" {
+			t.Fatal("expected update suppression only in agy child")
+		}
 		if cmd.Err != nil || cmd.Path != want {
 			t.Fatalf("got %q (%v), want %q", cmd.Path, cmd.Err, want)
 		}
