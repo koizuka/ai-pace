@@ -233,6 +233,10 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 	}
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		check(runUpdate(os.Args[2:]))
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--update-cache-only" {
 		home, err := os.UserHomeDir()
 		check(err)

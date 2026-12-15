@@ -85,6 +85,12 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Run `command -v ai-pace` to check which executable your shell will use. You can now run `ai-pace` from any directory. After pulling changes, repeat the `GOBIN="$HOME/.local/bin" go install .` command to update the installed copy.
 
+### Update the installed executable
+
+Run `ai-pace update --check` to compare revisions, then `ai-pace update` to install the latest `main`. You need Git, Go and write access to the executable directory. The updater builds in a temporary checkout and leaves your working tree and usage settings alone. On Windows it keeps one backup at `ai-pace.exe.previous`.
+
+To try a pull request, use `ai-pace update --pr 20 --check` and then `ai-pace update --pr 20` with the desired PR number. Only install code you trust, including code from forks. The PR must include self-update support. Run `ai-pace update` to return to main.
+
 ### Build locally for development
 
 Build and run from the repository root to try changes without updating the installed copy.
