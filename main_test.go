@@ -79,3 +79,20 @@ func TestPauseHint(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityRows(t *testing.T) {
+	input := []namedWindow{{Title: "Gemini weekly"}, {Title: "Claude/GPT 7d"}, {Title: "Gemini 5h"}, {Title: "Claude/GPT 5-hour"}, {Title: "Other weekly"}}
+	got := antigravityRows(input)
+	want := []string{"Gemini 5h", "Gemini weekly", "Claude/GPT 5-hour", "Claude/GPT 7d", "Other weekly"}
+	if len(got) != len(want) {
+		t.Fatal(got)
+	}
+	for i, title := range want {
+		if got[i].Title != title {
+			t.Fatalf("row %d: got %s, want %s", i, got[i].Title, title)
+		}
+	}
+	if input[0].Title != "Gemini weekly" {
+		t.Fatal("mutated cached order")
+	}
+}
