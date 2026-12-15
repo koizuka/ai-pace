@@ -1,0 +1,76 @@
+package main
+
+import (
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+func TestUpdateOptions(t *testing.T) {
+	for _, tc := range []struct {
+		args  []string
+		ref   string
+		check bool
+	}{
+		{nil, "refs/heads/main", false},
+		{[]string{"--check", "--pr", "20"}, "refs/pull/20/head", true},
+		{[]string{"--pr=42"}, "refs/pull/42/head", false},
+	} {
+		ref, check, err := updateOptions(tc.args, io.Discard)
+		if err != nil || ref != tc.ref || check != tc.check {
+			t.Fatal(tc, ref, check, err)
+		}
+	}
+	for _, v := range []string{"", "0", "-1", "1/head", "abc"} {
+		if _, _, err := updateOptions([]string{"--pr", v}, io.Discard); err == nil {
+			t.Fatal(v)
+		}
+	}
+}
+
+func TestLocalSelfUpdate(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) {
+		c := exec.Command("git", args...)
+		c.Dir = repo
+		if b, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, b)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.org/test\n\ngo 1.23\n")
+	write("selfupdate.go", "package main\nfunc main(){}\n")
+	git("add", ".")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+	git("update-ref", "refs/pull/20/head", "HEAD")
+	exe := filepath.Join(t.TempDir(), "test.exe")
+	if err := os.WriteFile(exe, []byte("original"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	assertOriginal := func() {
+		if b, err := os.ReadFile(exe); err != nil || string(b) != "original" {
+			t.Fatal("original changed", err)
+		}
+	}
+	if err := updateBinary(repo, "refs/heads/main", "old", exe, true); err != nil {
+		t.Fatal(err)
+	}
+	assertOriginal()
+	if err := replaceBinary(exe+".missing", exe); err == nil {
+		t.Fatal("expected failed replacement")
+	}
+	assertOriginal()
+	if err := updateBinary(repo, "refs/pull/20/head", "old", exe, false); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := exec.Command(exe).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+}
