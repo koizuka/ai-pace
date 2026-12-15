@@ -29,10 +29,12 @@ Claude reset times persist separately in `claude-periods.json` so they survive p
 
 ## Sources
 
-To run without CodexBar, put this line **above all section headers** in `~/.config/ai-pace/config.toml` (on Windows, `%USERPROFILE%\.config\ai-pace\config.toml`). Include only the providers you use.
+Run `ai-pace` once to create the configuration file. Windows uses direct sources. To use your signed-in CLIs directly, remove the leading `#` from the `sources` line in the generated file and keep only the sources you use. Save the file and run `ai-pace -refresh`.
+
+If your configuration predates the example, add this line **above all section headers** in `~/.config/ai-pace/config.toml` (on Windows, `%USERPROFILE%\.config\ai-pace\config.toml`). Include only the providers you use.
 
 ```toml
-sources = ["codex", "claude", "copilot", "antigravity"]
+sources = ["codex", "claude-cli", "copilot", "antigravity"]
 ```
 
 | Source | Prerequisite |
@@ -48,7 +50,7 @@ Sources run concurrently. Use `-refresh` after changing sources. A missing direc
 
 ### Claude Code CLI
 
-Replace `"claude"` with `"claude-cli"` in `sources` and run `ai-pace -refresh`. Keep `"claude"` as the display filter name. Use only one Claude source. On Windows, ai-pace also looks for `%USERPROFILE%\.local\bin\claude.exe` if the command is missing from PATH.
+Use `"claude-cli"` in `sources` and run `ai-pace -refresh`. Keep `"claude"` as the display filter name. Use only one Claude source. On Windows, ai-pace also looks for `%USERPROFILE%\.local\bin\claude.exe` if the command is missing from PATH.
 
 Each refresh runs the local `/usage` command with tools disabled. Tested on Claude Code 2.1.346. Only quota rows from the English local command result are retained. A model appears only when the CLI reports its weekly limit. If the command fails or its output is unsupported, ai-pace uses the last status line snapshot below, which has no model-specific rows. Check the sample age.
 
@@ -66,7 +68,7 @@ This command reads JSON from stdin, prints the available quota percentages and s
 
 ## Installation
 
-Install Go (see [go.mod](go.mod) for the required version), then configure the sources below. By default ai-pace uses `codexbar` on your PATH and the providers enabled in CodexBar.
+Install Go (see [go.mod](go.mod) for the required version), then configure [sources](#sources). On macOS and Linux, the default is `codexbar` on your PATH with its enabled providers. Windows asks you to configure direct sources.
 
 ### Install or update
 
@@ -118,7 +120,7 @@ The header shows `fresh` for a new result, `cache` for saved data, or `file` for
 
 ## Copilot overage
 
-For legacy premium request billing, sign in to the same GitHub account in CodexBar and the GitHub CLI (`gh`). Reading personal billing history requires the `user` scope. Set your monthly budget in USD once, then update it whenever you change the budget on GitHub.
+For legacy premium request billing, sign in to the GitHub CLI (`gh`). If you use CodexBar, choose the same account in both tools. Reading personal billing history requires the `user` scope. Set your monthly budget in USD once, then update it whenever you change the budget on GitHub.
 
 ```sh
 ai-pace -budget 12
@@ -157,10 +159,13 @@ The same directory holds manual spending in `manual.json` and cached usage and b
 
 ## Windows
 
-From a checkout in PowerShell, build the native executable with Go. Configure [direct sources](#sources) before the first refresh to run without CodexBar.
+From a checkout in PowerShell, build the native executable with Go. Run `.\ai-pace.exe` once, then open the configuration with `notepad "$HOME\.config\ai-pace\config.toml"` and configure [direct sources](#sources).
 
 ```powershell
 go build -o ai-pace.exe .
+.\ai-pace.exe
+notepad "$HOME\.config\ai-pace\config.toml"
+# Uncomment sources, keep the services you use, then save.
 .\ai-pace.exe -refresh
 .\ai-pace.exe -cached
 go install .

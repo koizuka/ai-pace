@@ -66,6 +66,17 @@ func main(){
 	t.Setenv("HOME", d)
 	t.Setenv("USERPROFILE", d)
 	t.Setenv("PATH", d)
+	dir := filepath.Join(d, ".config", "ai-pace")
+	if runtime.GOOS == "windows" {
+		// Even with a codexbar fixture on PATH, Windows must request direct sources.
+		out, err := exec.Command(exe).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), sourcesURL) || strings.Contains(strings.ToLower(string(out)), "codexbar") {
+			t.Fatalf("%v %s", err, out)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(`sources=["codexbar"]`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, value := range []string{"11", "23"} {
 		t.Setenv("FIXTURE_JSON", `[{"provider":"test","usage":{"primary":{"usedPercent":`+value+`}}}]`)
 		out, err := exec.Command(exe).CombinedOutput()
@@ -74,7 +85,6 @@ func main(){
 		}
 	}
 	// A second source must publish while CodexBar is still blocked.
-	dir := filepath.Join(d, ".config", "ai-pace")
 	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(`sources=["codexbar","claude"]`), 0600); err != nil {
 		t.Fatal(err)
 	}

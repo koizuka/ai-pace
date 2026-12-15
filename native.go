@@ -232,6 +232,9 @@ func sources(ctx context.Context, dir string, names []string) ([]Entry, []byte, 
 
 func collect(ctx context.Context, dir string, names []string, publish func([]Entry, []byte)) ([]Entry, []byte, error) {
 	if len(names) == 0 {
+		if runtime.GOOS == "windows" {
+			return nil, nil, errors.New(setupGuide(dir, runtime.GOOS))
+		}
 		names = []string{"codexbar"}
 	}
 	type result struct {
@@ -301,7 +304,7 @@ func collect(ctx context.Context, dir string, names []string, publish func([]Ent
 		entries = append(entries, r.entries...)
 	}
 	if !valid {
-		return nil, nil, fmt.Errorf("no usage available from %s: check source configuration and CLI sign-in", strings.Join(names, ", "))
+		return nil, nil, fmt.Errorf("no usage available from %s: check CLI sign-in and %s\n%s", strings.Join(names, ", "), filepath.Join(dir, "config.toml"), sourcesURL)
 	}
 	return entries, data, nil
 }

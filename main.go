@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -326,6 +327,16 @@ func main() {
 		return
 	}
 	cfg, b := settings(dir, now, *limit, *spent)
+	if *input == "" && *source == "" && needsSetup(cfg, runtime.GOOS) {
+		if _, e := readUsage(filepath.Join(dir, "usage.json")); e != nil {
+			fmt.Fprintln(os.Stderr, setupGuide(dir, runtime.GOOS))
+			os.Exit(1)
+		}
+		if !*cached {
+			fmt.Fprintln(os.Stderr, setupGuide(dir, runtime.GOOS))
+			*cached = true
+		}
+	}
 	selected := cfg.Display.Width
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "width" {
