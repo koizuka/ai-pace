@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -50,8 +49,8 @@ func liteLLMEndpoint(base string) (string, error) {
 		}
 	}
 	// Extend the parsed path so a query on the base URL stays a query. A fragment is never sent.
-	u.Path = strings.TrimRight(u.Path, "/") + "/key/info"
-	u.RawPath = ""
+	// JoinPath keeps escaped segments such as %2F intact.
+	u = u.JoinPath("key", "info")
 	u.Fragment = ""
 	return u.String(), nil
 }
