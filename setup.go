@@ -29,11 +29,11 @@ func setupGuide(dir, goos string) string {
 		}
 		edit = "notepad '" + strings.ReplaceAll(path, "'", "''") + "'"
 	}
-	return fmt.Sprintf(`Choose which services to check.
+	return fmt.Sprintf(`Run ai-pace setup to detect local CLIs, or configure sources manually.
 
 1. Edit your configuration
    %s
-2. Uncomment or add this line above [display]. Keep only the services you use.
+2. Add this line above [display]. Keep only the services you use.
    %s
 3. Save the file and run
    %s

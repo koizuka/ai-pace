@@ -13,10 +13,10 @@ func TestSetupGuide(t *testing.T) {
 	t.Setenv("PATH", dir)
 	cfg, _ := settings(dir, time.Now(), -1, -1)
 	file := filepath.Join(dir, "config.toml")
-	data, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("read created a config")
 	}
+	data := []byte(sourceTemplate + "[display]\nwidth=22\n")
 	guide := setupGuide(dir, "windows")
 	for _, s := range []string{file, "notepad", sourcesExample, sourcesURL, " -refresh"} {
 		if !strings.Contains(guide, s) {

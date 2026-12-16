@@ -14,15 +14,20 @@ import (
 	"time"
 )
 
-func claudeCLI(ctx context.Context, dir string) *Usage {
+func claudePath() (string, error) {
 	path, err := exec.LookPath("claude")
 	if errors.Is(err, exec.ErrNotFound) && runtime.GOOS == "windows" {
 		home, e := os.UserHomeDir()
 		if e != nil {
-			return nil
+			return "", e
 		}
-		path = filepath.Join(home, ".local", "bin", "claude.exe")
-	} else if err != nil {
+		return filepath.Join(home, ".local", "bin", "claude.exe"), nil
+	}
+	return path, err
+}
+func claudeCLI(ctx context.Context, dir string) *Usage {
+	path, err := claudePath()
+	if err != nil {
 		return nil
 	}
 	cmd := providerCommand(ctx, path, "-p", "/usage", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "user")
