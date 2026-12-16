@@ -29,9 +29,15 @@ Claude reset times persist separately in `claude-periods.json` so they survive p
 
 ## Sources
 
-Run `ai-pace` once to create the configuration file. Windows uses direct sources. To use your signed-in CLIs directly, remove the leading `#` from the `sources` line in the generated file and keep only the sources you use. Save the file and run `ai-pace -refresh`.
+The first interactive run offers to set up your sources. Run `ai-pace setup` again after installing or removing a CLI, or use `ai-pace setup --check` for a read-only preview.
 
-If your configuration predates the example, add this line **above all section headers** in `~/.config/ai-pace/config.toml` (on Windows, `%USERPROFILE%\.config\ai-pace\config.toml`). Include only the providers you use.
+Discovery checks the local CLI paths and Claude status line snapshot. It does not contact providers, verify subscriptions or sign you in. For example, finding `gh` suggests Copilot even if you only use GitHub for version control.
+
+- Review additions (`+`) and removals (`-`). A missing CLI may just be outside your current PATH.
+- Type source numbers separated by commas to narrow or reorder the selection. Check the proposed list, then enter `y` to save. Enter or `n` leaves the file unchanged.
+- Setup preserves your budget, display filters and width. Run `ai-pace -refresh` after a rescan. With no detections, setup keeps the previous configuration.
+
+For manual setup, put this line **above all section headers** in `~/.config/ai-pace/config.toml` (on Windows, `%USERPROFILE%\.config\ai-pace\config.toml`). Include only the providers you use.
 
 ```toml
 sources = ["codex", "claude-cli", "copilot", "antigravity"]
@@ -140,7 +146,7 @@ Automatic spending data takes precedence. Manual spending expires at the start o
 
 ## Configuration
 
-On first run, ai-pace creates `~/.config/ai-pace/config.toml`. You can edit it directly using the following example as a starting point.
+After confirmation, setup writes `~/.config/ai-pace/config.toml`. You can edit it directly using the following example as a starting point.
 
 ```toml
 [display]
@@ -159,13 +165,11 @@ The same directory holds manual spending in `manual.json` and cached usage and b
 
 ## Windows
 
-From a checkout in PowerShell, build the native executable with Go. Run `.\ai-pace.exe` once, then open the configuration with `notepad "$HOME\.config\ai-pace\config.toml"` and configure [direct sources](#sources).
+From a checkout in PowerShell, build the native executable with Go. Use setup to choose [direct sources](#sources).
 
 ```powershell
 go build -o ai-pace.exe .
-.\ai-pace.exe
-notepad "$HOME\.config\ai-pace\config.toml"
-# Uncomment sources, keep the services you use, then save.
+.\ai-pace.exe setup
 .\ai-pace.exe -refresh
 .\ai-pace.exe -cached
 go install .

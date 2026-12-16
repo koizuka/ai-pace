@@ -51,6 +51,12 @@ func settings(dir string, now time.Time, limit, spent float64) (Config, Budget) 
 	}
 	if migrate {
 		cfg.Copilot.Limit = b.Limit
+		if raw, err := os.ReadFile(manual); err == nil {
+			b = Budget{}
+			check(json.Unmarshal(raw, &b))
+		} else if !os.IsNotExist(err) {
+			check(err)
+		}
 	}
 	key := now.UTC().Format("2006-01")
 	if b.Month != key {
@@ -70,10 +76,10 @@ func settings(dir string, now time.Time, limit, spent float64) (Config, Budget) 
 		check(fmt.Errorf("display.width must be 5-80"))
 	}
 	b.Limit = nil
-	if spent >= 0 || migrate && b.Spent != nil {
+	if spent >= 0 || migrate && limit >= 0 && b.Spent != nil {
 		save(manual, b)
 	}
-	if migrate || limit >= 0 {
+	if limit >= 0 {
 		var buf bytes.Buffer
 		if len(cfg.Sources) == 0 {
 			buf.WriteString(sourceTemplate)

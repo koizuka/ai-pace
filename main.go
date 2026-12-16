@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"time"
+
+	"golang.org/x/term"
 )
 
 type Window struct {
@@ -279,6 +281,21 @@ func main() {
 		check(json.NewEncoder(os.Stdout).Encode(entries))
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "setup" {
+		preview := len(os.Args) == 3 && os.Args[2] == "--check"
+		if !preview && len(os.Args) != 2 {
+			check(errors.New("usage: ai-pace setup [--check]"))
+		}
+		home, err := os.UserHomeDir()
+		check(err)
+		dir := filepath.Join(home, ".config", "ai-pace")
+		if !preview {
+			check(os.MkdirAll(dir, 0700))
+		}
+		_, err = setupSources(dir, os.Stdin, os.Stdout, preview)
+		check(err)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		check(runUpdate(os.Args[2:]))
 		return
@@ -292,6 +309,10 @@ func main() {
 		}
 		check(err)
 		return
+	}
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "Usage: ai-pace [flags] | setup [--check] | update [--check] [--pr NUMBER]")
+		flag.PrintDefaults()
 	}
 	capture := flag.Bool("capture-claude", false, "save Claude Code status line quota fields from stdin")
 	source := flag.String("source", "", "fetch one source without changing usage history or cache")
@@ -329,6 +350,20 @@ func main() {
 	if *capture {
 		check(captureClaude(dir, os.Stdin))
 		return
+	}
+	_, statErr := os.Stat(filepath.Join(dir, "config.toml"))
+	if os.IsNotExist(statErr) && *source == "" && *input == "" && !*cached && *limit < 0 && *spent < 0 {
+		interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
+		if interactive || needsSetup(Config{}, runtime.GOOS) {
+			saved, err := setupSources(dir, os.Stdin, os.Stderr, !interactive)
+			check(err)
+			if !saved {
+				if interactive {
+					return
+				}
+				os.Exit(1)
+			}
+		}
 	}
 	cfg, b := settings(dir, now, *limit, *spent)
 	if *input == "" && *source == "" && needsSetup(cfg, runtime.GOOS) {
