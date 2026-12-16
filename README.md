@@ -50,6 +50,7 @@ sources = ["codex", "claude-cli", "copilot", "antigravity"]
 | claude | The Claude Code status line setup below. This snapshot updates only when Claude Code sends quota fields. |
 | copilot | GitHub CLI signed in to github.com. See the overage section for legacy request billing. |
 | antigravity | A signed-in Antigravity CLI with `agy usage --json` and grouped quota buckets. |
+| litellm | A LiteLLM proxy virtual key whose spend budget you share across tools. Configure it in `[litellm]` as described in [LiteLLM budget](#litellm-budget). |
 | codexbar | Optional. Supplies other enabled providers. Explicit sources take precedence. |
 
 Sources run concurrently. Use `-refresh` after changing sources. A missing direct source appears as unavailable if another source succeeds. The display filter only controls which rows appear.
@@ -143,6 +144,27 @@ ai-pace -spent 4.80
 ```
 
 Automatic spending data takes precedence. Manual spending expires at the start of the next UTC month.
+
+## LiteLLM budget
+
+Use this source when your tools bill through a LiteLLM proxy and share one spend budget, for example API-key setups where Claude Code and Codex draw on the same daily allowance. Nothing about your proxy is built in, so every value comes from `config.toml`.
+
+```toml
+sources = ["litellm"]
+
+[litellm]
+base_url = "https://gateway.example.com"
+token_env = "MY_LITELLM_KEY"
+period_budget_usd = 50
+period_hours = 24
+```
+
+- `base_url` and `token_env` are required. `token_env` names the environment variable that holds the virtual key. The key itself never goes in the file. Plain `http` is accepted only for loopback addresses.
+- ai-pace reads `GET /key/info` and uses `spend` and `max_budget`.
+- Without `period_budget_usd`, the row shows `spend` against `max_budget` and has no pace marker.
+- With `period_budget_usd`, usage is the period allowance minus the remaining budget (`max_budget - spend`). This fits proxies that raise `max_budget` at each reset. `period_hours` defaults to 24.
+- The reset time is not reported, so ai-pace learns it. When `max_budget` rises, it stores that time in `litellm.json` as the period start. The estimate is the time of your first refresh after the reset, so it can lag if you check rarely. Until a reset has been observed, the row has no marker or countdown. Later periods are assumed to repeat every `period_hours`.
+- A manual top-up of `max_budget` in the middle of a period looks like a reset.
 
 ## Configuration
 

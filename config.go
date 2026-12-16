@@ -21,6 +21,7 @@ type Config struct {
 	Copilot struct {
 		Limit *float64 `toml:"monthly_budget_usd,omitempty"`
 	} `toml:"copilot"`
+	LiteLLM LiteLLMConfig `toml:"litellm"`
 }
 
 func settings(dir string, now time.Time, limit, spent float64) (Config, Budget) {
@@ -71,6 +72,12 @@ func settings(dir string, now time.Time, limit, spent float64) (Config, Budget) 
 	}
 	if v := cfg.Copilot.Limit; v != nil && (*v < 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
 		check(fmt.Errorf("invalid monthly_budget_usd"))
+	}
+	if v := cfg.LiteLLM.PeriodBudget; v != nil && (*v <= 0 || math.IsNaN(*v) || math.IsInf(*v, 0)) {
+		check(fmt.Errorf("invalid litellm.period_budget_usd"))
+	}
+	if cfg.LiteLLM.PeriodHours < 0 {
+		check(fmt.Errorf("invalid litellm.period_hours"))
 	}
 	if cfg.Display.Width < 5 || cfg.Display.Width > 80 {
 		check(fmt.Errorf("display.width must be 5-80"))

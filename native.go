@@ -204,6 +204,8 @@ func direct(ctx context.Context, name, dir string) *Usage {
 		}
 	case "copilot":
 		return directCopilot(ctx)
+	case "litellm":
+		return directLiteLLM(ctx, dir)
 	case "claude-cli":
 		if u := claudeCLI(ctx, dir); u != nil {
 			return u
@@ -246,7 +248,7 @@ func collect(ctx context.Context, dir string, names []string, publish func([]Ent
 	seen := map[string]bool{}
 	for _, name := range names {
 		switch providerName(name) {
-		case "codexbar", "codex", "antigravity", "copilot", "claude":
+		case "codexbar", "codex", "antigravity", "copilot", "claude", "litellm":
 		default:
 			return nil, nil, fmt.Errorf("unknown source %q", name)
 		}
