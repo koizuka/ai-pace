@@ -147,7 +147,7 @@ func month(now time.Time) (time.Time, int) {
 func render(entries []Entry, b Budget, now time.Time, width int, color bool, h history) {
 	end, mins := month(now)
 	for _, p := range entries {
-		name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot"}[p.Provider]
+		name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot", "litellm": "LiteLLM"}[p.Provider]
 		if name == "" {
 			name = p.Provider
 		}
@@ -189,6 +189,21 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 		u := p.Usage
 		if u == nil {
 			fmt.Printf("%-11s unavailable\n", name)
+			continue
+		}
+		if p.Provider == "litellm" {
+			note := ""
+			if c := u.ProviderCost; c != nil {
+				note = strings.TrimSuffix(fmt.Sprintf("$%.2f/$%.2f", c.Used, c.Limit), ".00")
+				if !c.ResetsAt.IsZero() {
+					note += " " + remaining(c.ResetsAt.Sub(now))
+				}
+			}
+			title := "Budget"
+			if u.Primary != nil && u.Primary.WindowMinutes == 1440 {
+				title = "Daily"
+			}
+			row(title, u.Primary, note)
 			continue
 		}
 		if p.Provider == "copilot" && u.Primary != nil && u.Primary.ResetsAt.Equal(end) {
