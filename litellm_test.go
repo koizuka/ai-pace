@@ -45,6 +45,20 @@ func TestFetchLiteLLMKeyDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
+func TestLiteLLMEndpointKeepsQueryAndDropsFragment(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://gateway.example.com":                   "https://gateway.example.com/key/info",
+		"https://gateway.example.com/proxy/":            "https://gateway.example.com/proxy/key/info",
+		"https://gateway.example.com?tenant=1":          "https://gateway.example.com/key/info?tenant=1",
+		"https://gateway.example.com/proxy?tenant=1#ui": "https://gateway.example.com/proxy/key/info?tenant=1",
+		"https://gateway.example.com/a%2Fb":             "https://gateway.example.com/a%2Fb/key/info",
+	} {
+		if got, err := liteLLMEndpoint(base); err != nil || got != want {
+			t.Errorf("%s: got %q, %v; want %q", base, got, err, want)
+		}
+	}
+}
+
 func TestLiteLLMEndpointRequiresHTTPS(t *testing.T) {
 	for base, ok := range map[string]bool{
 		"https://gateway.example.com":  true,

@@ -50,10 +50,13 @@ func discover(dir string, current []string) []string {
 	return found
 }
 
+// Sources that cannot be detected locally stay selected for as long as they are configured.
+var undetectable = []string{"litellm"}
+
 func proposal(current, found []string) []string {
 	var next []string
 	for _, s := range current {
-		if slices.Contains(found, s) {
+		if slices.Contains(found, s) || slices.Contains(undetectable, s) {
 			next = append(next, s)
 		}
 	}
@@ -201,6 +204,11 @@ func setupSources(dir string, in io.Reader, out io.Writer, preview bool) (bool, 
 			if len(picked) == 0 {
 				fmt.Fprintln(out, "Invalid selection. No changes made.")
 				return false, nil
+			}
+			for _, s := range current {
+				if slices.Contains(undetectable, s) && !slices.Contains(picked, s) {
+					picked = append(picked, s)
+				}
 			}
 			next = picked
 		}

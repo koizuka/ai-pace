@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -49,7 +48,11 @@ func liteLLMEndpoint(base string) (string, error) {
 			return "", errors.New("litellm base_url must use https")
 		}
 	}
-	return strings.TrimRight(u.String(), "/") + "/key/info", nil
+	// Extend the parsed path so a query on the base URL stays a query. A fragment is never sent.
+	// JoinPath keeps escaped segments such as %2F intact.
+	u = u.JoinPath("key", "info")
+	u.Fragment = ""
+	return u.String(), nil
 }
 
 func fetchLiteLLMKey(ctx context.Context, base, token string) (liteLLMKey, error) {

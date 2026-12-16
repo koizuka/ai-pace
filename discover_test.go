@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,34 @@ func TestDiscoveryRequiresConsent(t *testing.T) {
 	cfg, _ := settings(dir, time.Now(), -1, -1)
 	if len(cfg.Sources) != 1 || cfg.Sources[0] != "codex" {
 		t.Fatal(cfg)
+	}
+}
+
+func TestSetupKeepsUndetectableSources(t *testing.T) {
+	dir := discoveryFixture(t)
+	file := filepath.Join(dir, "config.toml")
+	raw := `sources = ["codex", "litellm"]
+[litellm]
+base_url = "https://gateway.example.com"
+token_env = "EXAMPLE_KEY"
+`
+	for _, reply := range []string{"y\n", "2\ny\n"} {
+		if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		saved, err := setupSources(dir, strings.NewReader(reply), &out, false)
+		if err != nil || !saved {
+			t.Fatal(reply, saved, err, out.String())
+		}
+		cfg, _ := settings(dir, time.Now(), -1, -1)
+		want := []string{"copilot", "litellm"}
+		if reply == "y\n" {
+			want = []string{"codex", "litellm", "copilot"}
+		}
+		if !slices.Equal(cfg.Sources, want) {
+			t.Fatalf("reply %q: sources %v, want %v", reply, cfg.Sources, want)
+		}
 	}
 }
 
