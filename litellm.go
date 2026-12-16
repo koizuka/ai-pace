@@ -62,7 +62,9 @@ func fetchLiteLLMKey(ctx context.Context, base, token string) (liteLLMKey, error
 		return liteLLMKey{}, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
+	// Never follow redirects: the target would bypass the https check and receive the key.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
 	if err != nil {
 		return liteLLMKey{}, err
 	}

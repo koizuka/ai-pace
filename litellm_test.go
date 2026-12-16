@@ -26,6 +26,25 @@ func TestFetchLiteLLMKey(t *testing.T) {
 	}
 }
 
+func TestFetchLiteLLMKeyDoesNotFollowRedirects(t *testing.T) {
+	leaked := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("Authorization") != ""
+		w.Write([]byte(`{"info":{"spend":1,"max_budget":2}}`))
+	}))
+	defer target.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/key/info", http.StatusFound)
+	}))
+	defer srv.Close()
+	if _, err := fetchLiteLLMKey(context.Background(), srv.URL, "sk-test"); err == nil {
+		t.Fatal("expected an error for a redirect")
+	}
+	if leaked {
+		t.Fatal("the key was sent to the redirect target")
+	}
+}
+
 func TestLiteLLMEndpointRequiresHTTPS(t *testing.T) {
 	for base, ok := range map[string]bool{
 		"https://gateway.example.com":  true,
