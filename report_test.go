@@ -13,11 +13,7 @@ func TestReportJSON(t *testing.T) {
 	now := time.Date(2028, 2, 15, 12, 0, 0, 0, time.UTC)
 	spent := 4.8
 	litellm := &Usage{Primary: &Window{65, 300, now.Add(3 * time.Hour)}, UpdatedAt: now.Add(-time.Minute)}
-	litellm.ProviderCost = &struct {
-		Used, Limit  float64
-		CurrencyCode string
-		ResetsAt     time.Time
-	}{32.5, 50, "USD", now.Add(3 * time.Hour)}
+	litellm.ProviderCost = &providerCost{Used: 32.5, Limit: 50, CurrencyCode: "USD", ResetsAt: now.Add(3 * time.Hour)}
 	entries := []Entry{
 		{Provider: "litellm", Usage: litellm},
 		{Provider: "codex", Usage: &Usage{Primary: &Window{100, 300, now.Add(time.Hour)}, UpdatedAt: now}},

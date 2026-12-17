@@ -19,6 +19,8 @@ type jsonProvider struct {
 	Windows   []jsonWindow `json:"windows"`
 }
 type jsonWindow struct {
+	Balance         *float64   `json:"balance,omitempty"`
+	CreditExpiry    string     `json:"credit_expiry,omitempty"`
 	Title           string     `json:"title"`
 	UsedPercent     *float64   `json:"used_percent,omitempty"`
 	WindowMinutes   int        `json:"window_minutes,omitempty"`
@@ -52,7 +54,7 @@ func report(entries []Entry, rows []quotaRow, status string, now time.Time) json
 }
 
 func windowJSON(r quotaRow, now time.Time) jsonWindow {
-	j := jsonWindow{Title: r.Title}
+	j := jsonWindow{Title: r.Title, Balance: r.Balance, CreditExpiry: r.CreditExpiry}
 	if m := r.Money; m != nil {
 		j.Spent, j.Limit, j.Currency = m.Spent, m.Limit, m.Currency
 	}

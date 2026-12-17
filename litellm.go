@@ -123,11 +123,7 @@ func liteLLMUsage(c LiteLLMConfig, key liteLLMKey, st *liteLLMState, now time.Ti
 		w.WindowMinutes = hours * 60
 	}
 	u := &Usage{Primary: w, UpdatedAt: now}
-	u.ProviderCost = &struct {
-		Used, Limit  float64
-		CurrencyCode string
-		ResetsAt     time.Time
-	}{used, limit, "USD", end}
+	u.ProviderCost = &providerCost{Used: used, Limit: limit, CurrencyCode: "USD", ResetsAt: end}
 	return u
 }
 

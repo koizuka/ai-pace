@@ -51,7 +51,7 @@ func discover(dir string, current []string) []string {
 }
 
 // Sources that cannot be detected locally stay selected for as long as they are configured.
-var undetectable = []string{"litellm"}
+var undetectable = []string{"litellm", "typesafe"}
 
 func proposal(current, found []string) []string {
 	var next []string

@@ -204,6 +204,16 @@ func direct(ctx context.Context, name, dir string) *Usage {
 		}
 	case "copilot":
 		return directCopilot(ctx)
+	case "typesafe":
+		raw, _ := providerCommand(ctx, "codexbar", "usage", "--provider", "typesafe", "--json").Output()
+		var entries []Entry
+		if json.Unmarshal(raw, &entries) == nil {
+			for _, e := range entries {
+				if e.Provider == "typesafe" {
+					return typeSafeUsage(e.Usage)
+				}
+			}
+		}
 	case "litellm":
 		return directLiteLLM(ctx, dir)
 	case "claude-cli":
@@ -248,7 +258,7 @@ func collect(ctx context.Context, dir string, names []string, publish func([]Ent
 	seen := map[string]bool{}
 	for _, name := range names {
 		switch providerName(name) {
-		case "codexbar", "codex", "antigravity", "copilot", "claude", "litellm":
+		case "codexbar", "codex", "antigravity", "copilot", "claude", "litellm", "typesafe":
 		default:
 			return nil, nil, fmt.Errorf("unknown source %q", name)
 		}
@@ -275,10 +285,14 @@ func collect(ctx context.Context, dir string, names []string, publish func([]Ent
 					continue
 				}
 				if p.Usage != nil {
-					if p.Provider == "copilot" {
+					if p.Provider == "typesafe" {
+						p.Usage = typeSafeUsage(p.Usage)
+					} else if p.Provider == "copilot" {
 						fetchExtra(p.Usage)
 					}
-					p.Usage.Details = nil
+					if p.Usage != nil {
+						p.Usage.Details = nil
+					}
 				}
 				results[i].entries = append(results[i].entries, p)
 			}
