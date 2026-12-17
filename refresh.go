@@ -38,6 +38,9 @@ func update(file string, wait bool) error {
 	if err = lockRefresh(lock, wait); err != nil {
 		return err
 	}
+	// The lock file's mtime records when the last refresh started, even if it fails.
+	started := time.Now()
+	_ = os.Chtimes(lock.Name(), started, started)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	dir := filepath.Dir(file)
@@ -93,14 +96,19 @@ func overlay(old, batch []Entry) ([]Entry, bool) {
 	return out, true
 }
 
-func background(timeout time.Duration) string {
+func startWorker() (*exec.Cmd, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return "refresh failed"
+		return nil, err
 	}
 	cmd := exec.Command(exe, "--update-cache-only")
 	cmd.SysProcAttr = workerAttrs()
-	if cmd.Start() != nil {
+	return cmd, cmd.Start()
+}
+
+func background(timeout time.Duration) string {
+	cmd, err := startWorker()
+	if err != nil {
 		return "refresh failed"
 	}
 	done := make(chan error, 1)
@@ -158,6 +166,24 @@ func loadUsage(dir, input string, cached, refresh bool) ([]Entry, string) {
 		check(err)
 	}
 	return old, status
+}
+
+// Return the cache without waiting, for frequent callers such as status lines.
+// Start a detached refresh only when the last one began at least maxAge ago.
+func quickUsage(dir string, maxAge time.Duration, now time.Time) ([]Entry, string) {
+	file := filepath.Join(dir, "usage.json")
+	status := "cache"
+	if info, err := os.Stat(file + ".lock"); err != nil || now.Sub(info.ModTime()) >= maxAge {
+		status = "cache, updating"
+		if _, err := startWorker(); err != nil {
+			status = "cache, refresh failed"
+		}
+	}
+	entries, err := readUsage(file)
+	if err != nil {
+		check(fmt.Errorf("no saved usage yet; try again after the background refresh or run ai-pace -refresh: %w", err))
+	}
+	return entries, status
 }
 
 // The cache has no account identifiers. Skip ambiguous multi-account snapshots.
