@@ -97,7 +97,31 @@ func TestRevisionSummary(t *testing.T) {
 	}
 	out.Reset()
 	printRevisions(&out, "refs/heads/main", revision{id: "unknown"}, next, "")
-	if !strings.Contains(out.String(), "date unavailable") || strings.Contains(out.String(), "/compare/") {
+	if !strings.HasPrefix(out.String(), "Installed revision unknown.") || strings.Contains(out.String(), "/compare/") {
 		t.Fatal(out.String())
+	}
+}
+
+func TestUpdateStatusFirst(t *testing.T) {
+	current := revision{id: strings.Repeat("a", 40)}
+	other := revision{id: strings.Repeat("b", 40)}
+	for _, tc := range []struct {
+		ref    string
+		target revision
+		status string
+	}{
+		{"refs/heads/main", current, "Already up to date. (main)"},
+		{"refs/pull/20/head", current, "Already up to date. (PR #20)"},
+		{"refs/heads/main", other, "Update available."},
+		{"refs/pull/20/head", other, "Installed revision differs from PR #20."},
+	} {
+		var out strings.Builder
+		printRevisions(&out, tc.ref, current, tc.target, "")
+		if !strings.HasPrefix(out.String(), tc.status+"\n") {
+			t.Fatal(out.String())
+		}
+		if current.id == tc.target.id && strings.Count(out.String(), current.id) != 1 {
+			t.Fatal(out.String())
+		}
 	}
 }
