@@ -67,4 +67,20 @@ func TestQuickUsageSkipsRecentRefresh(t *testing.T) {
 	if status != "cache" || len(entries) != 1 {
 		t.Fatal(status, entries)
 	}
+	// A stale lock is claimed before the worker starts. The test binary rejects
+	// the worker flag and exits, which leaves the cache untouched.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(file+".lock", old, old); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, status = quickUsage(d, time.Minute, now); status != "cache, updating" {
+		t.Fatal(status)
+	}
+	if info, err := os.Stat(file + ".lock"); err != nil || now.Sub(info.ModTime()) >= time.Minute {
+		t.Fatal("lock was not claimed", err)
+	}
+	if _, status = quickUsage(d, time.Minute, now.Add(time.Second)); status != "cache" {
+		t.Fatal("second caller started another refresh:", status)
+	}
 }

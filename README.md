@@ -170,7 +170,7 @@ The header shows `fresh` for a new result, `cache` for saved data, or `file` for
 | --- | --- |
 | `used_percent` | Share of the allowance used, rounded to 0.1. It can exceed 100. Absent for a manual Copilot budget with a missing amount. |
 | `window_minutes`, `resets_at`, `resets_in_minutes` | Period length, reset time, and minutes until reset rounded up (0 once expired). |
-| `elapsed_percent` | Share of the period elapsed now, where the table draws the pace marker. |
+| `elapsed_percent` | Share of the period elapsed now. The table draws the pace marker here, except that a used-up row's marker stays at `exhausted_at`. |
 | `ahead_of_pace` | `true` when `used_percent` exceeds `elapsed_percent`. The table shows these bars in red. |
 | `wait_minutes` | Minutes of no use needed to get back on pace, the table's `wait` estimate. |
 | `wait_for_reset` | `true` when the allowance is used up and only the reset helps. |

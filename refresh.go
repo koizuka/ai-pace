@@ -172,8 +172,15 @@ func loadUsage(dir, input string, cached, refresh bool) ([]Entry, string) {
 // Start a detached refresh only when the last one began at least maxAge ago.
 func quickUsage(dir string, maxAge time.Duration, now time.Time) ([]Entry, string) {
 	file := filepath.Join(dir, "usage.json")
+	lock := file + ".lock"
 	status := "cache"
-	if info, err := os.Stat(file + ".lock"); err != nil || now.Sub(info.ModTime()) >= maxAge {
+	if info, err := os.Stat(lock); err != nil || now.Sub(info.ModTime()) >= maxAge {
+		// Claim the slot before the worker takes the lock, so status lines that
+		// run in the meantime do not start a second refresh after this one.
+		if f, err := os.OpenFile(lock, os.O_CREATE|os.O_WRONLY, 0600); err == nil {
+			f.Close()
+		}
+		_ = os.Chtimes(lock, now, now)
 		status = "cache, updating"
 		if _, err := startWorker(); err != nil {
 			status = "cache, refresh failed"
