@@ -107,21 +107,32 @@ func elapsed(now, end time.Time, minutes int) float64 {
 	}
 	return 1 - end.Sub(now).Minutes()/float64(minutes)
 }
-func pauseHint(w *Window, now time.Time, pace float64) string {
+
+// Return the minutes to pause until usage is back on pace, or -1 when only a reset helps.
+func pauseWait(w *Window, now time.Time, pace float64) (int, bool) {
 	if pace < 0 || pace > 1 || w.UsedPercent <= pace*100 {
-		return ""
+		return 0, false
 	}
 	if w.UsedPercent >= 100 {
-		return "  wait reset"
+		return -1, true
 	}
 	// Work backwards from reset to avoid rounding the elapsed fraction twice.
 	duration := time.Duration(w.WindowMinutes) * time.Minute
 	unused := time.Duration(math.Round(float64(duration) * (100 - w.UsedPercent) / 100))
 	delay := w.ResetsAt.Sub(now) - unused
 	if delay <= 0 {
+		return 0, false
+	}
+	return int(math.Ceil(delay.Minutes())), true
+}
+func pauseHint(w *Window, now time.Time, pace float64) string {
+	minutes, ok := pauseWait(w, now, pace)
+	if !ok {
 		return ""
 	}
-	minutes := int(math.Ceil(delay.Minutes()))
+	if minutes < 0 {
+		return "  wait reset"
+	}
 	if minutes < 120 {
 		return fmt.Sprintf("  wait %dm", minutes)
 	}
@@ -144,14 +155,64 @@ func month(now time.Time) (time.Time, int) {
 	end := start.AddDate(0, 1, 0)
 	return end, int(end.Sub(start).Minutes())
 }
-func render(entries []Entry, b Budget, now time.Time, width int, color bool, h history) {
-	end, mins := month(now)
-	for _, p := range entries {
-		name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot", "litellm": "LiteLLM"}[p.Provider]
-		if name == "" {
-			name = p.Provider
+
+// A displayed quota row. Window is nil for an unavailable provider and for an
+// incomplete manual budget, which has Money but no percentage.
+type quotaRow struct {
+	Entry       int
+	Provider    string
+	Name, Title string
+	Window      *Window
+	Note        string
+	Pace        float64 // Marker position as an elapsed fraction, or -1.
+	Frozen      bool
+	ExhaustedAt time.Time
+	Hint        string
+	Money       *money
+}
+type money struct {
+	Spent, Limit *float64
+	Currency     string
+}
+
+func displayName(provider string) string {
+	name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot", "litellm": "LiteLLM"}[provider]
+	if name == "" {
+		return provider
+	}
+	return name
+}
+
+func render(rows []quotaRow, width int, color bool) {
+	for i, r := range rows {
+		name := r.Name
+		if i > 0 && rows[i-1].Entry == r.Entry {
+			name = ""
 		}
-		row := func(title string, w *Window, note string) {
+		switch {
+		case r.Window != nil:
+			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, r.Title, drawBar(r.Window.UsedPercent, r.Pace, width, color, r.Frozen), r.Window.UsedPercent, r.Note+r.Hint)
+		case r.Money != nil:
+			amount := func(v *float64) string {
+				if v == nil {
+					return "?"
+				}
+				return fmt.Sprintf("$%.2f", *v)
+			}
+			fmt.Printf("%-11s %-14s %s/%s  (-spent USD -budget USD)\n", name, r.Title, amount(r.Money.Spent), amount(r.Money.Limit))
+		default:
+			fmt.Printf("%-11s unavailable\n", name)
+		}
+	}
+}
+
+// Build the displayed rows. Updates exhaustion history as a side effect.
+func buildRows(entries []Entry, b Budget, now time.Time, h history) []quotaRow {
+	end, mins := month(now)
+	var rows []quotaRow
+	for entry, p := range entries {
+		name := displayName(p.Provider)
+		add := func(title string, w *Window, note string, m *money) {
 			if w == nil {
 				return
 			}
@@ -179,16 +240,18 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 			}
 			at, hint := h.marker(key, w, now, p.Usage.UpdatedAt, billed)
 			pace := elapsed(at, w.ResetsAt, w.WindowMinutes)
-			frozen := hint != ""
-			if !frozen {
-				hint = pauseHint(w, now, pace)
+			r := quotaRow{Entry: entry, Provider: p.Provider, Name: name, Title: title, Window: w, Note: note, Pace: pace, Frozen: hint != "", Hint: hint, Money: m}
+			if r.Frozen {
+				r.ExhaustedAt = at
+			} else {
+				r.Hint = pauseHint(w, now, pace)
 			}
-			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, title, drawBar(w.UsedPercent, pace, width, color, frozen), w.UsedPercent, note+hint)
-			name = ""
+			rows = append(rows, r)
 		}
+		row := func(title string, w *Window, note string) { add(title, w, note, nil) }
 		u := p.Usage
 		if u == nil {
-			fmt.Printf("%-11s unavailable\n", name)
+			rows = append(rows, quotaRow{Entry: entry, Provider: p.Provider, Name: name, Pace: -1})
 			continue
 		}
 		if p.Provider == "litellm" {
@@ -203,7 +266,11 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 			if u.Primary != nil && u.Primary.WindowMinutes == 1440 {
 				title = "Daily"
 			}
-			row(title, u.Primary, note)
+			var m *money
+			if c := u.ProviderCost; c != nil {
+				m = &money{&c.Used, &c.Limit, c.CurrencyCode}
+			}
+			add(title, u.Primary, note, m)
 			continue
 		}
 		if p.Provider == "copilot" && u.Primary != nil && u.Primary.ResetsAt.Equal(end) {
@@ -240,21 +307,17 @@ func render(entries []Entry, b Budget, now time.Time, width int, color bool, h h
 			if b.Spent != nil && *b.Spent == 0 {
 				continue
 			}
+			m := &money{b.Spent, b.Limit, "USD"}
 			if b.Spent != nil && b.Limit != nil && *b.Limit > 0 {
-				row(label, &Window{100 * *b.Spent / *b.Limit, duration, end}, strings.TrimSuffix(fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit), ".00"))
+				add(label, &Window{100 * *b.Spent / *b.Limit, duration, end}, strings.TrimSuffix(fmt.Sprintf("$%.2f/$%.2f", *b.Spent, *b.Limit), ".00"), m)
 			} else {
-				money := func(v *float64) string {
-					if v == nil {
-						return "?"
-					}
-					return fmt.Sprintf("$%.2f", *v)
-				}
-				fmt.Printf("%-11s %-14s %s/%s  (-spent USD -budget USD)\n", name, label, money(b.Spent), money(b.Limit))
+				rows = append(rows, quotaRow{Entry: entry, Provider: p.Provider, Name: name, Title: label, Pace: -1, Money: m})
 			}
 		} else if c := u.ProviderCost; c != nil && c.Limit > 0 {
-			row("Extra", &Window{100 * c.Used / c.Limit, 0, c.ResetsAt}, fmt.Sprintf("%.2f/%.2f %s", c.Used, c.Limit, c.CurrencyCode))
+			add("Extra", &Window{100 * c.Used / c.Limit, 0, c.ResetsAt}, fmt.Sprintf("%.2f/%.2f %s", c.Used, c.Limit, c.CurrencyCode), &money{&c.Used, &c.Limit, c.CurrencyCode})
 		}
 	}
+	return rows
 }
 
 // A hidden Windows worker cannot write directly to the parent console.
@@ -338,9 +401,15 @@ func main() {
 	spent := flag.Float64("spent", -1, "save current UTC month's Copilot extra spend in USD")
 	limit := flag.Float64("budget", -1, "save monthly Copilot budget in USD")
 	plain := flag.Bool("plain", false, "disable color")
+	asJSON := flag.Bool("json", false, "print usage as JSON instead of a table")
+	maxAge := flag.Duration("max-age", 0, "print saved data at once; refresh in the background if the last refresh started longer ago than this (e.g. 60s)")
+	only := flag.String("providers", "", "comma-separated providers to show, overriding display.providers (e.g. litellm)")
 	flag.Parse()
-	if *source != "" && (*cached || *input != "" || *capture || *spent != -1 || *limit != -1) {
-		check(errors.New("-source cannot be combined with -cached, -input, -capture-claude, -spent or -budget"))
+	if *source != "" && (*cached || *input != "" || *capture || *spent != -1 || *limit != -1 || *maxAge != 0 || *only != "") {
+		check(errors.New("-source cannot be combined with -cached, -input, -capture-claude, -spent, -budget, -max-age or -providers"))
+	}
+	if *maxAge < 0 || *maxAge > 0 && (*cached || *refresh || *input != "") {
+		check(errors.New("-max-age must be positive and cannot be combined with -cached, -refresh or -input"))
 	}
 	if flag.NArg() != 0 || *width < 5 || *width > 80 {
 		flag.Usage()
@@ -404,8 +473,19 @@ func main() {
 		entries, err = singleSource(dir, *source, *refresh)
 		check(err)
 	} else {
-		entries, status = loadUsage(dir, *input, *cached, *refresh)
-		if ids := cfg.Display.Providers; len(ids) > 0 {
+		if *maxAge > 0 && !*cached {
+			entries, status = quickUsage(dir, *maxAge, now)
+		} else {
+			entries, status = loadUsage(dir, *input, *cached, *refresh)
+		}
+		ids := cfg.Display.Providers
+		if *only != "" {
+			ids = strings.Split(*only, ",")
+			for i := range ids {
+				ids[i] = providerName(strings.TrimSpace(ids[i]))
+			}
+		}
+		if len(ids) > 0 {
 			entries = slices.DeleteFunc(entries, func(p Entry) bool { return !slices.Contains(ids, p.Provider) })
 		}
 	}
@@ -422,22 +502,29 @@ func main() {
 			oldest = p.Usage.UpdatedAt
 		}
 	}
-	age := ""
-	if !oldest.IsZero() {
-		if status == "cache, updating" && newest.After(oldest) {
-			age = fmt.Sprintf(" · latest %s", max(time.Duration(0), now.Sub(newest)).Truncate(time.Second))
-		}
-		age += fmt.Sprintf(" · oldest %s ago", max(time.Duration(0), now.Sub(oldest)).Truncate(time.Second))
-	}
-	fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
-	st, _ := os.Stdout.Stat()
 	historyFile := ""
 	if *input == "" && *source == "" {
 		historyFile = filepath.Join(dir, "exhausted.json")
 	}
 	h := loadHistory(historyFile, now)
 	before := maps.Clone(h)
-	render(entries, b, now, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0, h)
+	rows := buildRows(entries, b, now, h)
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		check(enc.Encode(report(entries, rows, status, now)))
+	} else {
+		age := ""
+		if !oldest.IsZero() {
+			if status == "cache, updating" && newest.After(oldest) {
+				age = fmt.Sprintf(" · latest %s", max(time.Duration(0), now.Sub(newest)).Truncate(time.Second))
+			}
+			age += fmt.Sprintf(" · oldest %s ago", max(time.Duration(0), now.Sub(oldest)).Truncate(time.Second))
+		}
+		fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
+		st, _ := os.Stdout.Stat()
+		render(rows, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0)
+	}
 	if historyFile != "" && !maps.Equal(before, h) {
 		save(historyFile, h)
 	}

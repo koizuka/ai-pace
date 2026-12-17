@@ -122,8 +122,85 @@ Each run requests fresh data. With a cached result, ai-pace waits up to three se
 | `ai-pace -source codex` | Run one source in the normal refresh worker and wait, without updating the shared usage cache or history. Use a source name such as `copilot`, `antigravity` or `claude-cli`. Add `-refresh` to run in the foreground instead. |
 | `ai-pace -width 16 -plain` | Use a narrower bar and disable color for this run. |
 | `ai-pace -input FILE` | Read a saved `codexbar usage --json` file. Keep raw exports private because they may contain personal data. |
+| `ai-pace -json` | Print the same rows as JSON. Combine it with any of the commands above, for example `ai-pace -json -source litellm`. See [JSON output](#json-output). |
+| `ai-pace -providers litellm,codex` | Show only these providers for this run, overriding `display.providers`. |
+| `ai-pace -max-age 60s` | Print saved data at once and never wait. Start a background refresh only if the last refresh started at least this long ago. Meant for status lines and other frequent callers. |
 
 The header shows `fresh` for a new result, `cache` for saved data, or `file` for an imported snapshot. `updating` means a refresh is running. `refresh failed` means the last attempt failed. `oldest` is the age of the oldest displayed sample. Pace markers are recalculated at display time, even for cached data.
+
+### JSON output
+
+`-json` replaces the table with one JSON object for scripts and AI agents. Colors, the header and the bar are left out. Pace values are calculated just as for the table. Times are UTC RFC 3339 strings.
+
+```json
+{
+  "status": "cache",
+  "generated_at": "2028-02-15T12:00:00Z",
+  "providers": [
+    {
+      "provider": "litellm",
+      "name": "LiteLLM",
+      "available": true,
+      "updated_at": "2028-02-15T11:59:00Z",
+      "windows": [
+        {
+          "title": "Daily",
+          "used_percent": 65,
+          "window_minutes": 1440,
+          "resets_at": "2028-02-15T15:00:00Z",
+          "resets_in_minutes": 180,
+          "elapsed_percent": 87.5,
+          "ahead_of_pace": false,
+          "spent": 32.5,
+          "limit": 50,
+          "currency": "USD"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `status` matches the table header: `fresh`, `cache`, `cache, updating`, `cache, refresh failed`, `file`, or `single` for `-source`.
+- Each provider appears once per account. `available` is `false` when the source returned no usage, and `windows` is then empty.
+- Each window is one table row, and `title` is the row label, such as `5h`, `7d`, `Monthly`, `Extra`, `Daily` or `Gemini 5h`.
+- A field is omitted when its value is unknown. For example, a row without enough timing data has no `elapsed_percent`.
+
+| Field | Meaning |
+| --- | --- |
+| `used_percent` | Share of the allowance used, rounded to 0.1. It can exceed 100. Absent for a manual Copilot budget with a missing amount. |
+| `window_minutes`, `resets_at`, `resets_in_minutes` | Period length, reset time, and minutes until reset rounded up (0 once expired). |
+| `elapsed_percent` | Share of the period elapsed now. The table draws the pace marker here, except that a used-up row's marker stays at `exhausted_at`. |
+| `ahead_of_pace` | `true` when `used_percent` exceeds `elapsed_percent`. The table shows these bars in red. |
+| `wait_minutes` | Minutes of no use needed to get back on pace, the table's `wait` estimate. |
+| `wait_for_reset` | `true` when the allowance is used up and only the reset helps. |
+| `exhausted_at` | Estimated time the allowance reached 100%, used for the table's `used up in` label. |
+| `spent`, `limit`, `currency` | Money rows such as LiteLLM budgets and Copilot extra spend. |
+
+New fields may be added later. Existing fields keep their names.
+
+### Show usage in another status line
+
+To add ai-pace data to your own Claude Code status line script, call it with `-json -max-age`. The command reads the cache and returns at once, so Claude Code does not cancel it when the next update arrives. A detached worker refreshes the cache at most once per `-max-age`, and the next status line update shows its result. Its start time is recorded in `usage.json.lock`, so a failing source is not retried on every update. Before the first refresh completes, the command exits with status 1.
+
+This bash example with [jq](https://jqlang.org/) appends the LiteLLM budget to a status line.
+
+```sh
+#!/usr/bin/env bash
+input=$(cat)
+# ...build $OUT from $input...
+USAGE=$(ai-pace -json -max-age 60s -providers litellm 2>/dev/null | jq -r '
+  .providers[].windows[] | select(.used_percent != null)
+  | "\(.title) \(.used_percent | round)%"
+    + (if .elapsed_percent then "/\(.elapsed_percent | round)%" else "" end)
+    + (if .spent then " $\(.spent * 100 | round / 100)" else "" end)')
+[ -n "$USAGE" ] && OUT="$OUT  $USAGE"
+printf '%s' "$OUT"
+```
+
+This prints something like `Daily 65%/88% $32.5`. Claude Code runs the status line only on events by default. Add `"refreshInterval": 60` to the `statusLine` setting to keep usage current while the session is idle. Sources that read credentials from environment variables, such as `litellm`, get them from the environment Claude Code passes to the status line command.
+
+`-source` also works with `-json`, but it queries the provider on every run. Use it for one-off checks rather than status lines.
 
 ## Copilot overage
 
