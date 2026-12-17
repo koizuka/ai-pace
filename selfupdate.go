@@ -94,7 +94,19 @@ func printRevisions(out io.Writer, ref string, current, target revision, subject
 	if strings.HasPrefix(ref, "refs/pull/") {
 		label = "PR #" + pr
 	}
-	fmt.Fprintf(out, "Installed  %s\n%-10s %s\n", current, label, target)
+	switch {
+	case current.id == target.id:
+		fmt.Fprintf(out, "Already up to date. (%s)\nInstalled  %s\n", label, current)
+	case current.id == "unknown":
+		fmt.Fprintf(out, "Installed revision unknown.\n%-10s %s\n", label, target)
+	default:
+		if label == "main" {
+			fmt.Fprintln(out, "Update available.")
+		} else {
+			fmt.Fprintf(out, "Installed revision differs from %s.\n", label)
+		}
+		fmt.Fprintf(out, "Installed  %s\n%-10s %s\n", current, label, target)
+	}
 	if subject != "" {
 		// A PR title can contain terminal controls.
 		clean := strings.Map(func(r rune) rune {
@@ -142,7 +154,6 @@ func updateBinary(repo, ref string, current revision, exe string, checkOnly bool
 	target := revision{id: latest}
 	if current.id == latest && !current.at.IsZero() {
 		printRevisions(os.Stdout, ref, current, current, "")
-		fmt.Println("Already up to date.")
 		return nil
 	}
 	// Reuse this shallow fetch for installation. Checks never check out or build the code.
@@ -171,7 +182,6 @@ func updateBinary(repo, ref string, current revision, exe string, checkOnly bool
 	}
 	printRevisions(os.Stdout, ref, current, target, fields[2])
 	if current.id == latest {
-		fmt.Println("Already up to date.")
 		return nil
 	}
 	if checkOnly {
