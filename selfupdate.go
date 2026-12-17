@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const updateRepo = "https://github.com/koizuka/ai-pace.git"
@@ -60,18 +61,62 @@ func runUpdate(args []string) error {
 	if err != nil {
 		return err
 	}
-	current := "unknown"
+	current := revision{id: "unknown"}
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, v := range info.Settings {
-			if v.Key == "vcs.revision" {
-				current = v.Value
+			switch v.Key {
+			case "vcs.revision":
+				current.id = v.Value
+			case "vcs.time":
+				current.at, _ = time.Parse(time.RFC3339, v.Value)
 			}
 		}
 	}
 	return updateBinary(updateRepo, ref, current, exe, checkOnly)
 }
 
-func updateBinary(repo, ref, current, exe string, checkOnly bool) error {
+type revision struct {
+	id string
+	at time.Time
+}
+
+func (r revision) String() string {
+	stamp := "date unavailable"
+	if !r.at.IsZero() {
+		stamp = r.at.Local().Format("2006-01-02 15:04:05 -0700")
+	}
+	return stamp + "  " + r.id
+}
+
+func printRevisions(out io.Writer, ref string, current, target revision, subject string) {
+	label := "main"
+	pr := strings.TrimSuffix(strings.TrimPrefix(ref, "refs/pull/"), "/head")
+	if strings.HasPrefix(ref, "refs/pull/") {
+		label = "PR #" + pr
+	}
+	fmt.Fprintf(out, "Installed  %s\n%-10s %s\n", current, label, target)
+	if subject != "" {
+		// A PR title can contain terminal controls.
+		clean := strings.Map(func(r rune) rune {
+			if !unicode.IsPrint(r) {
+				return ' '
+			}
+			return r
+		}, subject)
+		fmt.Fprintf(out, "Latest     %s\n", clean)
+	}
+	web := strings.TrimSuffix(updateRepo, ".git")
+	if label == "main" {
+		fmt.Fprintln(out, "History   ", web+"/commits/main/")
+	} else {
+		fmt.Fprintln(out, "History   ", web+"/pull/"+pr+"/commits")
+	}
+	if _, err := hex.DecodeString(current.id); err == nil && len(current.id) == 40 && current.id != target.id {
+		fmt.Fprintln(out, "Compare   ", web+"/compare/"+current.id+"..."+target.id)
+	}
+}
+
+func updateBinary(repo, ref string, current revision, exe string, checkOnly bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	tmp, err := os.MkdirTemp("", "ai-pace-update-")
@@ -94,23 +139,43 @@ func updateBinary(repo, ref, current, exe string, checkOnly bool) error {
 	if _, err := hex.DecodeString(latest); !ok || err != nil || len(latest) != 40 || name != ref {
 		return errors.New("invalid Git revision")
 	}
-	fmt.Printf("Installed: %s\n%s: %s\n", current, ref, latest)
-	if current == latest {
+	target := revision{id: latest}
+	if current.id == latest && !current.at.IsZero() {
+		printRevisions(os.Stdout, ref, current, current, "")
+		fmt.Println("Already up to date.")
+		return nil
+	}
+	// Reuse this shallow fetch for installation. Checks never check out or build the code.
+	if err := cmd("git", "init", "-q").Run(); err != nil {
+		return err
+	}
+	args := []string{"fetch", "-q", "--depth=1", "--no-tags"}
+	if checkOnly || current.id == latest {
+		args = append(args, "--filter=blob:none")
+	}
+	if err := cmd("git", append(args, repo, ref)...).Run(); err != nil {
+		printRevisions(os.Stdout, ref, current, target, "")
+		return err
+	}
+	info, err := cmd("git", "show", "-s", "--no-show-signature", "--format=%H%n%cI%n%s", "FETCH_HEAD").Output()
+	if err != nil {
+		return fmt.Errorf("read commit metadata: %w", err)
+	}
+	fields := strings.SplitN(strings.TrimSuffix(string(info), "\n"), "\n", 3)
+	if len(fields) != 3 || fields[0] != latest {
+		return errors.New("remote revision changed during update; retry")
+	}
+	target.at, _ = time.Parse(time.RFC3339, fields[1])
+	if current.id == latest {
+		current.at = target.at
+	}
+	printRevisions(os.Stdout, ref, current, target, fields[2])
+	if current.id == latest {
 		fmt.Println("Already up to date.")
 		return nil
 	}
 	if checkOnly {
 		return nil
-	}
-	if err := cmd("git", "init", "-q").Run(); err != nil {
-		return err
-	}
-	if err := cmd("git", "fetch", "-q", "--depth=1", "--no-tags", repo, ref).Run(); err != nil {
-		return err
-	}
-	head, err := cmd("git", "rev-parse", "FETCH_HEAD").Output()
-	if err != nil || strings.TrimSpace(string(head)) != latest {
-		return errors.New("remote revision changed during update; retry")
 	}
 	if err := cmd("git", "checkout", "-q", "--detach", latest).Run(); err != nil {
 		return err

@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestUpdateOptions(t *testing.T) {
@@ -59,7 +61,7 @@ func TestLocalSelfUpdate(t *testing.T) {
 			t.Fatal("original changed", err)
 		}
 	}
-	if err := updateBinary(repo, "refs/heads/main", "old", exe, true); err != nil {
+	if err := updateBinary(repo, "refs/heads/main", revision{id: "old"}, exe, true); err != nil {
 		t.Fatal(err)
 	}
 	assertOriginal()
@@ -67,10 +69,35 @@ func TestLocalSelfUpdate(t *testing.T) {
 		t.Fatal("expected failed replacement")
 	}
 	assertOriginal()
-	if err := updateBinary(repo, "refs/pull/20/head", "old", exe, false); err != nil {
+	if err := updateBinary(repo, "refs/pull/20/head", revision{id: "old"}, exe, false); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := exec.Command(exe).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, b)
+	}
+}
+
+func TestRevisionSummary(t *testing.T) {
+	old := revision{strings.Repeat("a", 40), time.Date(2026, 12, 1, 1, 2, 3, 0, time.UTC)}
+	next := revision{strings.Repeat("b", 40), old.at.Add(time.Hour)}
+	var out strings.Builder
+	printRevisions(&out, "refs/heads/main", old, next, "Add feature\x1b[31m")
+	for _, want := range []string{old.at.Local().Format("2006-01-02 15:04:05 -0700"), next.String(), "/commits/main/", "/compare/" + old.id + "..." + next.id, "Add feature"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(out.String())
+		}
+	}
+	if strings.Contains(out.String(), "\x1b") {
+		t.Fatal("unsafe title")
+	}
+	out.Reset()
+	printRevisions(&out, "refs/pull/20/head", old, old, "")
+	if !strings.Contains(out.String(), "/pull/20/commits") || strings.Contains(out.String(), "/compare/") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	printRevisions(&out, "refs/heads/main", revision{id: "unknown"}, next, "")
+	if !strings.Contains(out.String(), "date unavailable") || strings.Contains(out.String(), "/compare/") {
+		t.Fatal(out.String())
 	}
 }
