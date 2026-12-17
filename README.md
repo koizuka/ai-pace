@@ -50,6 +50,7 @@ sources = ["codex", "claude-cli", "copilot", "antigravity"]
 | claude | The Claude Code status line setup below. This snapshot updates only when Claude Code sends quota fields. |
 | copilot | GitHub CLI signed in to github.com. See the overage section for legacy request billing. |
 | antigravity | A signed-in Antigravity CLI with `agy usage --json` and grouped quota buckets. |
+| typesafe | Jev credits via CodexBar. Enable TypeSafe in CodexBar and verify with `ai-pace -source typesafe -refresh`. Add `"typesafe"` to direct sources or use the full `codexbar` source. |
 | litellm | A LiteLLM proxy virtual key whose spend budget you share across tools. Configure it in `[litellm]` as described in [LiteLLM budget](#litellm-budget). |
 | codexbar | Optional. Supplies other enabled providers. Explicit sources take precedence. |
 
@@ -223,6 +224,10 @@ ai-pace -spent 4.80
 ```
 
 Automatic spending data takes precedence. Manual spending expires at the start of the next UTC month.
+
+## Jev credits
+
+CodexBar supplies the USD balance. When a single credit matches that balance, the bar shows the share consumed from the grant. Calendar-month spending can cover a different period. The expiry label has no exact timestamp or grant start, so there is no pace marker. Multiple or unrecognized credits show the balance alone. JSON includes `balance` and, when available, the display label `credit_expiry`.
 
 ## LiteLLM budget
 

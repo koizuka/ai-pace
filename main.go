@@ -25,6 +25,13 @@ type Window struct {
 	WindowMinutes int
 	ResetsAt      time.Time
 }
+type providerCost struct {
+	Used, Limit  float64
+	CurrencyCode string
+	ResetsAt     time.Time
+	Balance      *float64 `json:",omitempty"`
+	CreditExpiry string   `json:",omitempty"`
+}
 type Usage struct {
 	ExtraStart time.Time
 	ExtraUSD   *float64
@@ -32,17 +39,15 @@ type Usage struct {
 		Rows []struct {
 			ID         string
 			UsageValue *float64
+			Label      string
+			Value      json.RawMessage
 		}
 	} `json:",omitempty"`
 
 	Primary, Secondary, Tertiary *Window
 	UpdatedAt                    time.Time
 	ExtraRateWindows             []namedWindow
-	ProviderCost                 *struct {
-		Used, Limit  float64
-		CurrencyCode string
-		ResetsAt     time.Time
-	}
+	ProviderCost                 *providerCost
 }
 type Entry struct {
 	Provider string
@@ -159,16 +164,18 @@ func month(now time.Time) (time.Time, int) {
 // A displayed quota row. Window is nil for an unavailable provider and for an
 // incomplete manual budget, which has Money but no percentage.
 type quotaRow struct {
-	Entry       int
-	Provider    string
-	Name, Title string
-	Window      *Window
-	Note        string
-	Pace        float64 // Marker position as an elapsed fraction, or -1.
-	Frozen      bool
-	ExhaustedAt time.Time
-	Hint        string
-	Money       *money
+	Entry        int
+	Provider     string
+	Name, Title  string
+	Window       *Window
+	Note         string
+	Pace         float64 // Marker position as an elapsed fraction, or -1.
+	Frozen       bool
+	ExhaustedAt  time.Time
+	Hint         string
+	Money        *money
+	Balance      *float64
+	CreditExpiry string
 }
 type money struct {
 	Spent, Limit *float64
@@ -176,7 +183,7 @@ type money struct {
 }
 
 func displayName(provider string) string {
-	name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot", "litellm": "LiteLLM"}[provider]
+	name := map[string]string{"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "copilot": "Copilot", "litellm": "LiteLLM", "typesafe": "Jev"}[provider]
 	if name == "" {
 		return provider
 	}
@@ -192,6 +199,8 @@ func render(rows []quotaRow, width int, color bool) {
 		switch {
 		case r.Window != nil:
 			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, r.Title, drawBar(r.Window.UsedPercent, r.Pace, width, color, r.Frozen), r.Window.UsedPercent, r.Note+r.Hint)
+		case r.Balance != nil:
+			fmt.Printf("%-11s %-14s %s\n", name, r.Title, r.Note)
 		case r.Money != nil:
 			amount := func(v *float64) string {
 				if v == nil {
@@ -252,6 +261,10 @@ func buildRows(entries []Entry, b Budget, now time.Time, h history) []quotaRow {
 		u := p.Usage
 		if u == nil {
 			rows = append(rows, quotaRow{Entry: entry, Provider: p.Provider, Name: name, Pace: -1})
+			continue
+		}
+		if p.Provider == "typesafe" {
+			rows = append(rows, typeSafeRow(entry, u))
 			continue
 		}
 		if p.Provider == "litellm" {
