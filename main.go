@@ -506,15 +506,6 @@ func main() {
 		check(fmt.Errorf("no enabled providers"))
 	}
 	now = time.Now()
-	var oldest, newest time.Time
-	for _, p := range entries {
-		if p.Usage != nil && p.Usage.UpdatedAt.After(newest) {
-			newest = p.Usage.UpdatedAt
-		}
-		if p.Usage != nil && (oldest.IsZero() || p.Usage.UpdatedAt.Before(oldest)) {
-			oldest = p.Usage.UpdatedAt
-		}
-	}
 	historyFile := ""
 	if *input == "" && *source == "" {
 		historyFile = filepath.Join(dir, "exhausted.json")
@@ -527,14 +518,7 @@ func main() {
 		enc.SetIndent("", "  ")
 		check(enc.Encode(report(entries, rows, status, now)))
 	} else {
-		age := ""
-		if !oldest.IsZero() {
-			if status == "cache, updating" && newest.After(oldest) {
-				age = fmt.Sprintf(" · latest %s", max(time.Duration(0), now.Sub(newest)).Truncate(time.Second))
-			}
-			age += fmt.Sprintf(" · oldest %s ago", max(time.Duration(0), now.Sub(oldest)).Truncate(time.Second))
-		}
-		fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, age)
+		fmt.Printf("AI usage [%s]%s   ┃ elapsed   %% used\n", status, sampleTimes(entries, status, now))
 		st, _ := os.Stdout.Stat()
 		render(rows, selected, !*plain && os.Getenv("NO_COLOR") == "" && st.Mode()&os.ModeCharDevice != 0)
 	}
@@ -574,4 +558,29 @@ func antigravityRows(windows []namedWindow) []namedWindow {
 		rows = append(rows, g.weekly...)
 	}
 	return rows
+}
+
+func sampleTimes(entries []Entry, status string, now time.Time) string {
+	var oldest, newest time.Time
+	for _, e := range entries {
+		if e.Usage == nil || e.Usage.UpdatedAt.IsZero() {
+			continue
+		}
+		t := e.Usage.UpdatedAt
+		if oldest.IsZero() || t.Before(oldest) {
+			oldest = t
+		}
+		if t.After(newest) {
+			newest = t
+		}
+	}
+	if newest.IsZero() {
+		return ""
+	}
+	age := func(t time.Time) time.Duration { return max(time.Duration(0), now.Sub(t)).Truncate(time.Second) }
+	result := " · latest " + newest.In(now.Location()).Format("2006-01-02 15:04:05")
+	if status == "cache, updating" && newest.After(oldest) {
+		result += fmt.Sprintf(" (%s ago)", age(newest))
+	}
+	return result + fmt.Sprintf(" · oldest %s ago", age(oldest))
 }
