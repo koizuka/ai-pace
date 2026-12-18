@@ -129,7 +129,7 @@ Each run requests fresh data. With a cached result, ai-pace waits up to three se
 | `ai-pace -providers litellm,codex` | Show only these providers for this run, overriding `display.providers`. |
 | `ai-pace -max-age 60s` | Print saved data at once and never wait. Start a background refresh only if the last refresh started at least this long ago. Meant for status lines and other frequent callers. |
 
-The header shows `fresh` for a new result, `cache` for saved data, or `file` for an imported snapshot. `updating` means a refresh is running. `refresh failed` means the last attempt failed. `oldest` is the age of the oldest displayed sample. Pace markers are recalculated at display time, even for cached data.
+The header shows `fresh` for a new result, `cache` for saved data, or `file` for an imported snapshot. `updating` means a refresh is running. `refresh failed` means the last attempt failed. `latest` shows the newest displayed sample’s local collection time (YYYY-MM-DD HH:MM:SS), including when reading cached data. It is omitted when no timestamps are available. `oldest` is the age of the oldest displayed sample. Pace markers are recalculated at display time, even for cached data.
 
 ### JSON output
 

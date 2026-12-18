@@ -96,3 +96,19 @@ func TestAntigravityRows(t *testing.T) {
 		t.Fatal("mutated cached order")
 	}
 }
+
+func TestSampleTimes(t *testing.T) {
+	now := time.Date(2026, 12, 19, 0, 1, 0, 0, time.FixedZone("JST", 9*3600))
+	entries := []Entry{{}, {Usage: &Usage{}}}
+	if got := sampleTimes(entries, "file", now); got != "" {
+		t.Fatal(got)
+	}
+	entries = append(entries, Entry{Usage: &Usage{UpdatedAt: now.Add(-2 * time.Minute).UTC()}})
+	if got := sampleTimes(entries, "cache", now); got != " · latest 2026-12-18 23:59:00 · oldest 2m0s ago" {
+		t.Fatal(got)
+	}
+	entries = append(entries, Entry{Usage: &Usage{UpdatedAt: now.Add(-time.Second).UTC()}}, Entry{Usage: &Usage{}})
+	if got := sampleTimes(entries, "cache, updating", now); got != " · latest 2026-12-19 00:00:59 (1s ago) · oldest 2m0s ago" {
+		t.Fatal(got)
+	}
+}
