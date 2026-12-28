@@ -7,6 +7,11 @@ updates:
     open-pull-requests-limit: 10
     cooldown:
       default-days: 7
+    groups:
+      # x/term depends on x/sys, so separate PRs would conflict in go.mod
+      golang-x:
+        patterns:
+          - "golang.org/x/*"
     commit-message:
       prefix: "go mod"
       include: "scope"
@@ -19,5 +24,5 @@ updates:
     cooldown:
       default-days: 7
     commit-message:
-      prefix: "chore(deps)"
+      prefix: "chore"
       include: "scope"
