@@ -26,6 +26,17 @@ func TestEdges(t *testing.T) {
 	}
 }
 
+func TestThinBar(t *testing.T) {
+	if got := drawBar(40, .6, 5, false, false, true); got != "━━┄┃┄┄" {
+		t.Fatal(got)
+	}
+	for minutes, want := range map[int]bool{0: false, 300: true, 1440: false, 10080: false} {
+		if got := shortWindow(&Window{WindowMinutes: minutes}); got != want {
+			t.Errorf("%d minutes: got %v", minutes, got)
+		}
+	}
+}
+
 func TestBarWithoutPace(t *testing.T) {
 	for _, color := range []bool{false, true} {
 		for percent, want := range map[float64]string{0: "░░░░░░", 50: "███░░░", 100: "██████"} {
