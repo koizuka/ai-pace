@@ -7,16 +7,16 @@ See your AI subscription usage in one terminal view. Each row shows a quota from
 Sample output with fictional usage data, shown without color.
 
 ```text
-Codex       5h             ███████░░░░░░┃░░░░░░░░░   32% 2h00m
+Codex       5h             ━━━━━━━┄┄┄┄┄┄┃┄┄┄┄┄┄┄┄┄   32% 2h00m
             7d             █████████████┃███░░░░░░   73% 3d00h  wait 26h39m
-Claude      5h             █████████┃█████░░░░░░░░   65% 3h00m  wait 75m
+Claude      5h             ━━━━━━━━━┃━━━━━┄┄┄┄┄┄┄┄   65% 3h00m  wait 75m
             7d             █████░░░░░┃░░░░░░░░░░░░   23% 3d16h
-Antigravity Gemini 5h      ██░░░░░░░┃░░░░░░░░░░░░░   10% 2h57m
+Antigravity Gemini 5h      ━━┄┄┄┄┄┄┄┃┄┄┄┄┄┄┄┄┄┄┄┄┄   10% 2h57m
 Copilot     Monthly        ██████┃████████████████  100% 18d09h used up in 8d00h
             Extra          ████┃█████░░░░░░░░░░░░░   40% $4.80/$12  wait 109h48m
 ```
 
-`█` shows usage, `░` shows the remaining allowance, and `┃` marks the fraction of the current period that has elapsed. The percentage is the share used. The countdown shows time until reset.
+Windows shorter than a day (5h) are drawn as a thin line and longer ones (7d, monthly) as a solid block, so you can pick out the short-term or long-term view at a glance. `━` or `█` shows usage, `┄` or `░` shows the remaining allowance, and `┃` marks the fraction of the current period that has elapsed. The percentage is the share used. The countdown shows time until reset.
 
 - **Codex 5h** has used 32% of its allowance with 60% of the period elapsed. The green bar ends before the marker, so there's room to spare.
 - **Claude 5h** has used 65% in the first two hours (40%). The red bar crosses the marker. With no further use, the marker will catch up in 75 minutes (25% of five hours).

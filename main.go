@@ -78,15 +78,25 @@ func writeFile(path string, b []byte) {
 	check(os.Rename(f.Name(), path))
 }
 func bar(percent, pace float64, width int, color bool) string {
-	return drawBar(percent, pace, width, color, false)
+	return drawBar(percent, pace, width, color, false, false)
 }
-func drawBar(percent, pace float64, width int, color, frozen bool) string {
+
+// Short windows (5h) get a thin line and longer ones a solid block, so the two
+// are distinguishable at a glance even without color, which already means pace.
+func shortWindow(w *Window) bool {
+	return w.WindowMinutes > 0 && w.WindowMinutes < 1440
+}
+func drawBar(percent, pace float64, width int, color, frozen, thin bool) string {
+	used, unused := "█", "░"
+	if thin {
+		used, unused = "━", "┄"
+	}
 	hasPace := pace >= 0 && pace <= 1
 	if !hasPace {
 		width++ // Use the marker column for the bar itself.
 	}
 	n := int(math.Round(min(100, max(0, percent)) * float64(width) / 100))
-	s := strings.Repeat("█", n) + strings.Repeat("░", width-n)
+	s := strings.Repeat(used, n) + strings.Repeat(unused, width-n)
 	if hasPace {
 		i := int(math.Round(pace * float64(width)))
 		r := []rune(s)
@@ -198,7 +208,7 @@ func render(rows []quotaRow, width int, color bool) {
 		}
 		switch {
 		case r.Window != nil:
-			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, r.Title, drawBar(r.Window.UsedPercent, r.Pace, width, color, r.Frozen), r.Window.UsedPercent, r.Note+r.Hint)
+			fmt.Printf("%-11s %-14s %s %4.0f%% %s\n", name, r.Title, drawBar(r.Window.UsedPercent, r.Pace, width, color, r.Frozen, shortWindow(r.Window)), r.Window.UsedPercent, r.Note+r.Hint)
 		case r.Balance != nil:
 			fmt.Printf("%-11s %-14s %s\n", name, r.Title, r.Note)
 		case r.Money != nil:

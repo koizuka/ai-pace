@@ -32,7 +32,7 @@ func TestFrozenMarker(t *testing.T) {
 	if !at.Equal(billed) || !strings.Contains(hint, "used up in 8d00h") {
 		t.Fatal(at, hint)
 	}
-	if !strings.Contains(drawBar(100, .25, 22, true, true), "93m┃") {
+	if !strings.Contains(drawBar(100, .25, 22, true, true, false), "93m┃") {
 		t.Fatal("missing yellow")
 	}
 	w.UsedPercent = 1
